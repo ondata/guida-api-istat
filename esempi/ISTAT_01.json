@@ -1,4 +1,5 @@
 {
+  "description": "Grafico a linee: feriti in incidenti stradali a Palermo dal 2001 al 2018, da 3764 nel 2001 a 2787 nel 2018 (stesso valore del 2015).",
   "data": {
     "url": "./esempi/filtro_esempio02.csv"
   },
@@ -24,7 +25,10 @@
       }
     },
     {
-      "mark": {"type":"point","size":70},
+      "mark": {
+        "type": "point",
+        "size": 70
+      },
       "encoding": {
         "x": {
           "field": "TIME_PERIOD",

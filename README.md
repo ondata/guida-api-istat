@@ -35,10 +35,13 @@ Fonte: <https://www.istat.it/en/classifications-and-tools/sdmx-web-services/>
   - [Limitare numero osservazioni](#limitare-numero-osservazioni)
   - [Ottenere solo chiavi serie (senza dati)](#ottenere-solo-chiavi-serie-senza-dati)
   - [Applicare dei filtri](#applicare-dei-filtri)
-    - [Schema dati](#schema-dati)
-    - [Quali codici/valori sono disponibili per filtrare un determinato dataflow per dimensione](#quali-codicivalori-sono-disponibili-per-filtrare-un-determinato-dataflow-per-dimensione)
     - [Costruire l'URL per filtrare un dataflow, fare una query per attributo](#costruire-lurl-per-filtrare-un-dataflow-fare-una-query-per-attributo)
 - [Come interrogare le API con Postman](#come-interrogare-le-api-con-postman)
+- [Usare le API Istat con un agente AI](#usare-le-api-istat-con-un-agente-ai)
+  - [Gli strumenti](#gli-strumenti)
+  - [Un prompt per cominciare](#un-prompt-per-cominciare)
+  - [Un esempio di sessione](#un-esempio-di-sessione)
+  - [Le regole da dare all'agente](#le-regole-da-dare-allagente)
 - [Altre banche dati ISTAT accessibili allo stesso modo](#altre-banche-dati-istat-accessibili-allo-stesso-modo)
 - [Codici di risposta HTTP](#codici-di-risposta-http)
 - [🔧 Troubleshooting](#-troubleshooting)
@@ -147,7 +150,7 @@ Ora che hai visto le API in azione:
 3. **Filtrare per tue esigenze**: Leggi [Applicare dei filtri](#applicare-dei-filtri)
 4. **Reference completa**: Consulta [Cheatsheet di riferimento](#cheatsheet-di-riferimento)
 
-💡 **Consiglio**: Usa **sempre** `firstNObservations` o `lastNObservations` quando esplori un nuovo dataset per evitare download di centinaia di MB!
+💡 **Consiglio**: quando esplori un nuovo dataset, applica sempre un filtro e prova prima con poche osservazioni (vedi [Limitare numero osservazioni](#limitare-numero-osservazioni)).
 
 ### 🧪 Testa tutti gli esempi
 
@@ -165,7 +168,7 @@ Tutti gli esempi di questa guida sono stati testati e validati. Puoi eseguire la
 - ✅ Filtri temporali e dimensionali
 - ✅ Parametri di limitazione (firstN/lastN)
 
-**Output atteso**: `16/16 test superati` in ~2-3 minuti
+**Output atteso**: `17/17 test superati` in circa 6 minuti: prima di ogni chiamata lo script aspetta 15 secondi, per rispettare il limite di richieste di Istat
 
 Questo è utile anche per:
 - 🔍 Verificare che le API ISTAT siano online
@@ -182,7 +185,7 @@ C'è un riferimento alle "*RESTful API*" in questa pagina <http://sdmx.istat.it/
 
 La mancanza di informazioni in merito e le opportunità che vengono offerte, ci hanno spinto a scrivere questa **guida** non esaustiva, che descrive queste modalità di accesso.
 
-Se vuoi proporre una modifica/integrazione/correzione a questa guida, [questo](https://github.com/ondata/guida-api-istat/blob/master/README.md) è il file e [questo](https://github.com/ondata/guida-api-istat) è il repository che ospita il progetto.
+Se vuoi proporre una modifica/integrazione/correzione a questa guida, il testo sta nel [file README.md](https://github.com/ondata/guida-api-istat/blob/master/README.md) del [repository del progetto](https://github.com/ondata/guida-api-istat).
 
 ## Specifiche OpenAPI ufficiali
 
@@ -231,41 +234,19 @@ Le specifiche OpenAPI documentano in dettaglio:
 - Codici di errore HTTP
 - Schemi SDMX per periodi temporali
 
-**Nota implementazione**: l'endpoint ISTAT supporta selezione formato solo tramite header `Accept`, non tramite parametro `format` (diversamente da quanto specificato in OpenAPI).
+**Nota implementazione**: il formato si sceglie con l'header `Accept`. Per il CSV dei dati funziona anche il parametro `format=csv` nell'URL (verificato il 3 dicembre 2026), vedi [Cambiare formato di output](#cambiare-formato-di-output).
 
 **⚠️ IMPORTANTE - Situazione endpoint (verifica del 3 dicembre 2026):**
 
 L'endpoint ufficiale `https://esploradati.istat.it/SDMXWS/rest` presenta alcuni problemi, segnalati a novembre 2025 dall'ISTAT Contact Centre e verificati con test:
 
 1. **`/rest/v2/data`**: a novembre 2025 non era ancora implementato, il 3 dicembre 2026 risponde (vedi esempi sopra)
-2. **`/rest/data`** funzionante ma con **bug critico filtri temporali `endPeriod`** (ancora presente il 3 dicembre 2026: `startPeriod=2018&endPeriod=2020` restituisce 2018, 2019, 2020 e 2021, anche con `endPeriod=2020-12-31`):
-   - ⚠️ **Il parametro `endPeriod` restituisce sempre un anno in più rispetto a quanto richiesto**
-   - Esempio: `endPeriod=2020` restituisce dati fino al **2021** incluso
-   - Esempio: `endPeriod=2015` restituisce dati fino al **2016** incluso
-   - **Workaround**: per ottenere dati fino all'anno N, usare `endPeriod=N-1`
+2. **`/rest/data`** funzionante, ma con il **bug di `endPeriod`**, che restituisce un anno in più di quello richiesto (ancora presente il 3 dicembre 2026). Dettagli e soluzione in [Bug `endPeriod` (+1 anno)](#bug-endperiod-1-anno)
 3. **Performance**: a novembre 2025 le risposte potevano richiedere più di 2 minuti; il 3 dicembre 2026 le chiamate filtrate rispondono in 1-2 secondi, mentre quelle senza filtri sul dataset `41_983` richiedono decine di secondi (21 s e 6,7 MB per `data/41_983?lastNObservations=5`)
 
 **Raccomandazione attuale:**
 
 Usare **endpoint ufficiale** `https://esploradati.istat.it/SDMXWS/rest/data` ma **prestare attenzione al bug `endPeriod`**.
-
-**Esempi workaround bug verificato:**
-
-```bash
-# ❌ ERRATO: per ottenere dati fino al 2020, NON usare endPeriod=2020
-curl -kL -H "Accept: application/vnd.sdmx.data+csv;version=1.0.0" \
-  "https://esploradati.istat.it/SDMXWS/rest/data/41_983?endPeriod=2020"
-# Restituisce dati fino al 2021! ⚠️
-
-# ✅ CORRETTO: per dati fino al 2020, usare endPeriod=2019
-curl -kL -H "Accept: application/vnd.sdmx.data+csv;version=1.0.0" \
-  "https://esploradati.istat.it/SDMXWS/rest/data/41_983?endPeriod=2019"
-
-# ✅ CORRETTO: per dati 2020-2021, usare startPeriod=2020&endPeriod=2020
-curl -kL -H "Accept: application/vnd.sdmx.data+csv;version=1.0.0" \
-  "https://esploradati.istat.it/SDMXWS/rest/data/41_983?startPeriod=2020&endPeriod=2020"
-# Restituisce 2020 e 2021
-```
 
 📄 **Dettagli completi bug e workaround**: [processing/note-endpoint-esploradati.md](processing/note-endpoint-esploradati.md)
 
@@ -314,6 +295,8 @@ Questo è lo schema per il dataset sugli incidenti stradali nei comuni, `41_983`
 
 ```mermaid
 flowchart TB
+  accTitle: Come è fatto il dataset Istat 41_983
+  accDescr: Il dataflow IT1:41_983 punta alla DSD DCIS_INCIDMORFER_COM. La DSD definisce le dimensioni (FREQ, REF_AREA, DATA_TYPE, RESULT, TIME_PERIOD), la misura OBS_VALUE e gli attributi. Ogni dimensione rimanda a un concetto del concept scheme e a una codelist con i codici possibili. Il constraint indica quali codici della codelist sono presenti davvero nel dataflow.
   DF["Dataflow IT1:41_983(1.0)<br/>Incidenti, morti e feriti - comuni"]
   DSD["DSD IT1:DCIS_INCIDMORFER_COM(1.0)<br/>la struttura del dataset"]
   DIM["Dimensioni, in quest'ordine<br/>FREQ, REF_AREA, DATA_TYPE,<br/>RESULT, TIME_PERIOD"]
@@ -392,7 +375,7 @@ curl -kL -H "Accept: application/vnd.sdmx.structure+xml;version=2.1" \
   "https://esploradati.istat.it/SDMXWS/rest/datastructure/IT1/DCIS_INCIDMORFER_COM"
 ```
 
-Ogni dimensione ha una posizione, un concetto e una codelist. Questa è la terza:
+Ogni dimensione ha una posizione, un concetto e una codelist ([risposta completa](esempi/DCIS_INCIDMORFER_COM.xml)). Questa è la terza:
 
 ```xml
 <structure:Dimension id="DATA_TYPE" position="3">
@@ -437,6 +420,21 @@ VEHICINV,veicoli coinvolti in incidenti stradali,false
 VEHICNEW,veicoli nuovi di fabbrica,false
 ```
 
+Lo stesso vale per la frequenza. La codelist `CL_FREQ` ([risposta completa](esempi/CL_FREQ.xml)) contiene questi codici:
+
+| ID  | Descrizione               |
+| --- | ------------------------- |
+| A   | annuale                   |
+| B   | business (non supportato) |
+| D   | giornaliero               |
+| E   | event (non supportato)    |
+| H   | semestrale                |
+| M   | mensile                   |
+| Q   | trimestrale               |
+| W   | settimanale               |
+
+Nel dataset `41_983` però c'è solo `A`, annuale.
+
 **4. Il constraint dice quali codici ci sono davvero**
 
 ```bash
@@ -461,13 +459,15 @@ KILLINJ,morti e feriti
 ROADACC,incidenti stradali con lesioni alle persone
 ```
 
-Dei 7 codici della codelist, nel dataset ce ne sono 2. Un filtro con `VEHICINV` (`data/41_983/A.082053.VEHICINV.`) è scritto bene, ma la risposta è `404` con il testo `NoRecordsFound`: per i filtri vanno usati i codici del constraint, non quelli della codelist.
+Senza indicare la dimensione (`availableconstraint/41_983`) si ottengono i codici presenti per tutte le dimensioni ([risposta completa](esempi/availableconstraint.xml)). Dei 7 codici della codelist, nel dataset ce ne sono 2. Un filtro con `VEHICINV` (`data/41_983/A.082053.VEHICINV.`) è scritto bene, ma la risposta è `404` con il testo `NoRecordsFound`: per i filtri vanno usati i codici del constraint, non quelli della codelist.
 
 **5. I dati**
 
+Il filtro si costruisce con i codici del constraint, nell'ordine delle dimensioni della DSD: `A` per `FREQ`, `082053` per `REF_AREA`, i due codici presenti `KILLINJ+ROADACC` per `DATA_TYPE`, nessun filtro su `RESULT`.
+
 ```bash
 curl -kL -H "Accept: application/vnd.sdmx.data+csv;version=1.0.0" \
-  "https://esploradati.istat.it/SDMXWS/rest/data/41_983/A.082053..?lastNObservations=1"
+  "https://esploradati.istat.it/SDMXWS/rest/data/41_983/A.082053.KILLINJ+ROADACC.?lastNObservations=1"
 ```
 
 ```
@@ -530,7 +530,7 @@ Alcune note:
 
 Un esempio è quello che restituisce i **`dataflow`**, ovvero l'elenco dei flussi di dati interrogabili.<br>Per averlo restituito l'URL è <https://esploradati.istat.it/SDMXWS/rest/dataflow/IT1>.
 
-Si ottiene in risposta un file XML come [questo](rawdata/dataflow.xml), che all'interno contiene dei blocchi come quello sottostante, in cui ai dati su "Incidenti, morti e feriti - comuni" è associato l'id `41_983`.
+Si ottiene in risposta un file XML (qui [una copia salvata della risposta](rawdata/dataflow.xml)), che all'interno contiene dei blocchi come quello sottostante, in cui ai dati su "Incidenti, morti e feriti - comuni" è associato l'id `41_983`.
 
 ```xml
 <structure:Dataflow id="41_983" agencyID="IT1" version="1.0" isFinal="true">
@@ -643,6 +643,10 @@ In CSV:
 curl -kL -H "Accept: application/vnd.sdmx.data+csv;version=1.0.0" "https://esploradati.istat.it/SDMXWS/rest/data/41_983" >./41_983.csv
 ```
 
+Per il CSV dei dati si può usare anche il parametro `format=csv`, senza header. Così l'URL si apre direttamente nel browser, per esempio i feriti in incidenti stradali a Bari dal 2023:
+
+<https://esploradati.istat.it/SDMXWS/rest/data/41_983/A.072006.KILLINJ.F?startPeriod=2023&format=csv>
+
 In JSON (dati):
 
 ```bash
@@ -660,7 +664,7 @@ curl -kL -H "Accept: application/vnd.sdmx.structure+json;version=1.0" "https://e
 
 Usare `startPeriod` e `endPeriod` per limitare l'intervallo temporale.
 
-⚠️ **ATTENZIONE BUG `endPeriod`**: Il parametro `endPeriod` restituisce sempre un anno in più. Per ottenere dati fino all'anno N, usare `endPeriod=N-1`. Vedi [sezione bug endpoint](#importante---situazione-endpoint-aggiornamento-novembre-2025) per dettagli completi.
+⚠️ **ATTENZIONE BUG `endPeriod`**: il parametro `endPeriod` restituisce un anno in più. Per ottenere dati fino all'anno N, usare `endPeriod=N-1`. Dettagli in [Bug `endPeriod` (+1 anno)](#bug-endperiod-1-anno).
 
 **Formati ISO 8601:**
 
@@ -699,22 +703,24 @@ I parametri `firstNObservations` e `lastNObservations` sono essenziali per:
 - **Anteprime** per capire se i filtri funzionano
 - **Sviluppo** durante creazione query complesse
 
+I limiti valgono **per ogni serie**, non per l'intera risposta. Una serie è una combinazione di valori delle dimensioni, per esempio "Palermo, morti e feriti, feriti". Su un dataset non filtrato le serie sono migliaia: `data/41_983?lastNObservations=5` restituisce le ultime 5 osservazioni di ogni comune, circa 6,7 MB (prova del 3 dicembre 2026). Per un test leggero i limiti vanno quindi usati insieme a un filtro.
+
 ```bash
-# Prime 10 osservazioni (dalla più vecchia) - perfetto per test
-curl -kL -H "Accept: application/vnd.sdmx.data+csv;version=1.0.0" \
-  "https://esploradati.istat.it/SDMXWS/rest/data/41_983?firstNObservations=10"
-
-# Ultime 5 osservazioni (dalla più recente) - verifica dati recenti
-curl -kL -H "Accept: application/vnd.sdmx.data+csv;version=1.0.0" \
-  "https://esploradati.istat.it/SDMXWS/rest/data/41_983?lastNObservations=5"
-
-# Combinato con filtri - test su subset specifici
+# Prime 3 osservazioni (dalla più vecchia) di una sola serie: Palermo, feriti
 curl -kL -H "Accept: application/vnd.sdmx.data+csv;version=1.0.0" \
   "https://esploradati.istat.it/SDMXWS/rest/data/41_983/A.082053.KILLINJ.F?firstNObservations=3"
+
+# Ultime 10 osservazioni (dalla più recente) della stessa serie: dal 2016 al 2025
+curl -kL -H "Accept: application/vnd.sdmx.data+csv;version=1.0.0" \
+  "https://esploradati.istat.it/SDMXWS/rest/data/41_983/A.082053.KILLINJ.F?lastNObservations=10"
+
+# Filtro solo sul comune: le serie di Palermo sono 3, quindi arrivano 3 x 10 osservazioni
+curl -kL -H "Accept: application/vnd.sdmx.data+csv;version=1.0.0" \
+  "https://esploradati.istat.it/SDMXWS/rest/data/41_983/A.082053..?firstNObservations=10"
 ```
 
 **Best practice:**
-1. **Sempre testare** con `firstNObservations=5-10` prima di download completi
+1. **Sempre testare** con un filtro e `firstNObservations` o `lastNObservations` bassi prima di download completi
 2. **Verificare filtri** con limiti per evitare download errati
 3. **Usare `lastNObservations`** per controllare dati più recenti
 4. **Rimuovere limiti** solo quando la query è verificata
@@ -731,126 +737,7 @@ curl -kL "https://esploradati.istat.it/SDMXWS/rest/data/41_983?detail=serieskeys
 
 ### Applicare dei filtri
 
-Per applicare dei filtri è **necessario** **conoscere** quale sia lo **schema dati** del *dataflow* che si vuole interrogare. Questo è descritto nella risorsa di metadati denominata `datastructure`, che si può interrogare per ID. Ma qual è ad esempio l'ID del *dataset* sugli incidenti stradali, presente in `datastructure`?<br>
-È scritto nel *dataflow*. Si riporta nuovamente quello di sopra e si legge che l'ID di riferimento presente in *datastructure* è  `DCIS_INCIDMORFER_COM`. La catena completa, dal dataflow ai codici presenti nei dati, con i comandi equivalenti di opensdmx, è descritta in [Come è fatto un dataset Istat](#come-è-fatto-un-dataset-istat).
-
-```xml
-<structure:Dataflow id="41_983" agencyID="IT1" version="1.0" isFinal="true">
-  <common:Name xml:lang="it">Incidenti, morti e feriti - comuni</common:Name>
-  <common:Name xml:lang="en">Road accidents, killed and injured - municipalities</common:Name>
-  <structure:Structure>
-    <Ref id="DCIS_INCIDMORFER_COM" version="1.0" agencyID="IT1" package="datastructure" class="DataStructure" />
-  </structure:Structure>
-</structure:Dataflow>
-```
-
-[`torna su`](#perché-questa-guida)
-
-#### Schema dati
-
-Per leggere lo schema dati di `DCIS_INCIDMORFER_COM`, si potrà lanciare questa chiamata:
-
-```bash
-curl -kL "https://esploradati.istat.it/SDMXWS/rest/datastructure/IT1/DCIS_INCIDMORFER_COM/" >./DCIS_INCIDMORFER_COM.xml
-```
-
-Nel file [XML di output](esempi/DCIS_INCIDMORFER_COM.xml) c'è il tag `structure:DimensionList` (vedi sotto), che contiene la lista delle dimensioni, ovvero lo schema dati del dataset.<br>
-In questo elenco le dimensioni con id `FREQ`, `REF_AREA`, `DATA_TYPE`, `RESULT` e la dimensione temporale `TIME_PERIOD`.
-
-```xml
-<structure:DimensionList id="DimensionDescriptor">
-  <structure:Dimension id="FREQ" position="1">
-    <structure:ConceptIdentity>
-      <Ref id="FREQ" maintainableParentID="CROSS_DOMAIN" maintainableParentVersion="1.0" agencyID="IT1" package="conceptscheme" class="Concept" />
-    </structure:ConceptIdentity>
-    <structure:LocalRepresentation>
-      <structure:Enumeration>
-        <Ref id="CL_FREQ" version="1.0" agencyID="IT1" package="codelist" class="Codelist" />
-      </structure:Enumeration>
-    </structure:LocalRepresentation>
-  </structure:Dimension>
-  <structure:Dimension id="REF_AREA" position="2">
-    <structure:ConceptIdentity>
-      <Ref id="REF_AREA" maintainableParentID="CROSS_DOMAIN" maintainableParentVersion="1.0" agencyID="IT1" package="conceptscheme" class="Concept" />
-    </structure:ConceptIdentity>
-    <structure:LocalRepresentation>
-      <structure:Enumeration>
-        <Ref id="CL_ITTER107" version="1.0" agencyID="IT1" package="codelist" class="Codelist" />
-      </structure:Enumeration>
-    </structure:LocalRepresentation>
-  </structure:Dimension>
-  <structure:Dimension id="DATA_TYPE" position="3">
-    <structure:ConceptIdentity>
-      <Ref id="DATA_TYPE" maintainableParentID="TERRIT_DOMAIN" maintainableParentVersion="1.0" agencyID="IT1" package="conceptscheme" class="Concept" />
-    </structure:ConceptIdentity>
-    <structure:LocalRepresentation>
-      <structure:Enumeration>
-        <Ref id="CL_TIPO_DATO22" version="1.0" agencyID="IT1" package="codelist" class="Codelist" />
-      </structure:Enumeration>
-    </structure:LocalRepresentation>
-  </structure:Dimension>
-  <structure:Dimension id="RESULT" position="4">
-    <structure:ConceptIdentity>
-      <Ref id="RESULT" maintainableParentID="TERRIT_DOMAIN" maintainableParentVersion="1.0" agencyID="IT1" package="conceptscheme" class="Concept" />
-    </structure:ConceptIdentity>
-    <structure:LocalRepresentation>
-      <structure:Enumeration>
-        <Ref id="CL_ESITO" version="1.0" agencyID="IT1" package="codelist" class="Codelist" />
-      </structure:Enumeration>
-    </structure:LocalRepresentation>
-  </structure:Dimension>
-  <structure:TimeDimension id="TIME_PERIOD" position="5">
-    <structure:ConceptIdentity>
-      <Ref id="TIME_PERIOD" maintainableParentID="CROSS_DOMAIN" maintainableParentVersion="1.0" agencyID="IT1" package="conceptscheme" class="Concept" />
-    </structure:ConceptIdentity>
-    <structure:LocalRepresentation>
-      <structure:TextFormat textType="ObservationalTimePeriod" />
-    </structure:LocalRepresentation>
-  </structure:TimeDimension>
-</structure:DimensionList>
-```
-
-Ma qual è il **significato** di `FREQ`, `REF_AREA`, `DATA_TYPE` e `RESULT`?
-
-La risposta a questa domanda ce la dà la risorsa di metadati - il *package* - denominata `codelist`. Si può interrogare sempre per ID, ma bisogna conoscere l'ID dei vari campi, che è scritto nel file XML di sopra.<br>
-Ad esempio in corrispondenza del campo `FREQ` si legge `<Ref id="CL_FREQ" version="1.0" agencyID="IT1" package="codelist" class="Codelist" />`, ovvero che l'ID corrispondente in `codelist` è `CL_FREQ`. L'URL da lanciare per avere le informazioi su questo campo, sarà un altro URL per interrogare metadati e in particolare https://esploradati.istat.it/SDMXWS/rest/codelist/IT1/CL_FREQ.
-
-In output un [file XML](esempi/CL_FREQ.xml), dove si legge che si tratta della "Frequenza". Nell'XML si leggono anche i valori possibili per questa **dimensione**, che per `CL_FREQ` corrispondono alle sottostanti coppie di ID e valore.
-
-| ID  | Descrizione               |
-| --- | ------------------------- |
-| A   | annuale                   |
-| B   | business (non supportato) |
-| D   | giornaliero               |
-| E   | event (non supportato)    |
-| H   | semestrale                |
-| M   | mensile                   |
-| Q   | trimestrale               |
-| W   | settimanale               |
-
-**NOTA BENE**: queste coppie sono quelle genericamente applicabili per la "Frequenza", non è però detto che tutti i valori siano disponibili per un determinato *dataflow* (vedi paragrafo successivo), che potrebbe ad esempio esporre soltanto quella annuale.
-
-[`torna su`](#perché-questa-guida)
-
-#### Quali codici/valori sono disponibili per filtrare un determinato dataflow per dimensione
-
-Per ricavarli è possibile sfruttare la risorsa `availableconstraint`, che in termini SQL è un `SELECT DISTINCT` sulle dimensioni.
-
-Per conoscere ad esempio quelle del dataflow `41_983` l'URL è:
-
-```
-https://esploradati.istat.it/SDMXWS/rest/availableconstraint/41_983
-```
-
-In output un file XML come [questo](esempi/availableconstraint.xml), in cui ad esempio si legge che per questo specificico *dataflow* il valore disponibile per la dimensione `FREQ` (Frequenza) è `A`, ovvero quella annuale.
-
-```xml
-<common:KeyValue id="FREQ">
-  <common:Value>A</common:Value>
-</common:KeyValue>
-```
-
-[`torna su`](#perché-questa-guida)
+Per filtrare un *dataflow* bisogna conoscerne la struttura: quali dimensioni ha, in che ordine vanno scritte e quali codici sono presenti nei dati. Come ricavarla, partendo dal *dataflow* fino ai codici disponibili, è spiegato in [Come è fatto un dataset Istat](#come-è-fatto-un-dataset-istat). Qui si vede come usarla per costruire l'URL.
 
 #### Costruire l'URL per filtrare un dataflow, fare una query per attributo
 
@@ -899,26 +786,25 @@ curl -kL -H "Accept: application/vnd.sdmx.data+csv;version=1.0.0" "https://esplo
 - **Valori multipli**: Usa `+` per OR logico nella stessa dimensione
 - **Nessun filtro**: Usa `../` per dati completi senza filtri
 
+Il grafico mostra i feriti in incidenti stradali a Palermo dal 2001 al 2018 (dati scaricati nel 2020 con il filtro `A.082053.KILLINJ.F`, file [esempi/filtro_esempio02.csv](esempi/filtro_esempio02.csv)): da 3764 nel 2001 a 2787 nel 2018, lo stesso valore del 2015.
+
 <div id="vis" class="vl-responsive"></div>
 
 <script>
   // carica definizione grafico
   const spec = "./esempi/ISTAT_01.json";
   // renderizza grafico, dopo il caricamento delle librerie Vega (defer)
-  document.addEventListener('DOMContentLoaded', () => vegaEmbed('#vis', spec, {theme: "fivethirtyeight"}));
+  document.addEventListener('DOMContentLoaded', () => vegaEmbed('#vis', spec, {theme: "fivethirtyeight"}).then(() => {
+    // il menu del grafico è un <summary> con la sola icona: gli serve un nome per i lettori di schermo
+    const menu = document.querySelector('#vis summary');
+    if (menu) menu.setAttribute('aria-label', 'Menu del grafico: esporta o apri in Vega Editor');
+  }));
 
 </script>
 
 <br>
 
-**Consigli per esplorazione:**
-
-1. **Prima di filtrare**: Usa `availableconstraint` per vedere quali valori esistono
-2. **🔥 SEMPRE testare con limiti**: Aggiungi `?firstNObservations=10` prima di qualsiasi download
-3. **Verifica ordine**: Controlla sempre `position` nel `datastructure`
-4. **Approccio iterativo**: Test → Verifica → Download completo
-
-Esempio completo con esplorazione:
+Prima di scaricare, conviene controllare i codici con `availableconstraint` e provare la query su poche osservazioni (vedi [Limitare numero osservazioni](#limitare-numero-osservazioni)). Un esempio completo:
 
 ```bash
 # 1. Vedi valori disponibili per territorio
@@ -953,11 +839,128 @@ Un'altra modalità per interrogare le API SDMX di Istat potrebbe essere quella d
 
 [Vincenzo Sciascia](https://www.linkedin.com/in/vincenzosciascia/) ha scritto una guida dedicata (grazie!), che trovate [**in una lunga e ricca sezione dedicata**](./postman.md).
 
-[![image](./postman/pics/01_Import_Collection_01.png)](https://ondata.github.io/guida-api-istat/postman.html)
+[![Schermata di Postman con la finestra di importazione della collection ISTAT SDMX API](./postman/pics/01_Import_Collection_01.png)](https://ondata.github.io/guida-api-istat/postman.html)
+
+## Usare le API Istat con un agente AI
+
+Un modello linguistico capisce bene una domanda come "quanti feriti in incidenti stradali a Bari negli ultimi anni?", ma non conosce i numeri ufficiali: se glieli si chiede direttamente, può inventarli. Il modo corretto è dividere il lavoro. L'agente fa da bibliotecario: capisce cosa si cerca, trova lo scaffale giusto e compila la richiesta. Il numero però lo legge Istat, attraverso una chiamata alle API che si può controllare e ripetere.
+
+Questa sezione presenta due strumenti pensati per questo, una CLI e un server MCP, e le regole da dare all'agente perché le chiamate siano corrette.
+
+### Gli strumenti
+
+**[opensdmx](https://github.com/ondata/opensdmx)** è una CLI per le API SDMX (Istat, Eurostat, OCSE, BCE e altre), progettata per l'uso agentico: secondo la sua [documentazione di progetto](https://github.com/ondata/opensdmx/blob/main/docs/architecture.md), l'utente principale è un agente AI che legge l'output e compone i comandi un passo alla volta. Funziona con qualsiasi agente in grado di eseguire comandi nel terminale. Si installa con:
+
+```bash
+uv tool install opensdmx
+```
+
+Le caratteristiche che la rendono adatta a un agente:
+
+- l'help di ogni comando (`opensdmx --help`, `opensdmx get --help`) è scritto come guida d'uso, con esempi: l'agente lo legge prima di usare un comando;
+- l'output è testo, CSV o JSON (opzione `-o`), facile da leggere per un modello;
+- gli errori dicono cosa correggere. Con un codice che non è nel dataset, la risposta è:
+
+  ```
+  HTTP 404:
+  https://esploradati.istat.it/SDMXWS/rest/data/41_983/.072006.VEHICINV.?lastNObservations=1
+  Hint: check filter values with: opensdmx constraints 41_983
+  Hint: no filter set on: FREQ, RESULT — those slots are left as wildcards; set them if the provider rejects the query.
+  ```
+
+- `--explain` mostra le chiamate che un comando farebbe, senza eseguirle (vedi [Come è fatto un dataset Istat](#come-è-fatto-un-dataset-istat));
+- rispetta da sola il limite di richieste di Istat: aspetta 15 secondi tra una chiamata e l'altra, anche tra comandi lanciati separatamente;
+- con `--query-file` salva la richiesta in un file YAML, che `opensdmx run` riesegue identica.
+
+Per una conversazione guidata c'è la skill **[`sdmx-explorer`](https://github.com/ondata/opensdmx/blob/main/skills/sdmx-explorer/SKILL.md)**, che porta l'agente in quattro fasi: trovare i dataset candidati, esplorarne la struttura, spiegarla all'utente e scaricare i dati solo dopo la sua scelta. Si installa con `npx skills add ondata/opensdmx --skill sdmx-explorer` ([istruzioni](https://github.com/ondata/opensdmx/blob/main/docs/skill/README.md)).
+
+**[ISTAT MCP Server](https://github.com/ondata/istat_mcp_server)** porta le API Istat dentro gli assistenti che supportano il protocollo MCP (*Model Context Protocol*), come Claude Desktop, Claude Code, Gemini CLI, VS Code e Codex CLI. Espone 8 strumenti; il flusso consigliato è `discover_dataflows` per trovare il dataset, `get_constraints` per i codici disponibili con le descrizioni, `get_data` per i dati. `get_territorial_codes` trova i codici dei territori per nome. Ogni risposta di `get_data` riporta anche l'URL della chiamata, per controllarla e ripeterla. Anche questo server rispetta il limite di Istat: secondo il suo README fa al massimo 4 chiamate al minuto e mette in coda le altre. L'installazione è descritta nel [README](https://github.com/ondata/istat_mcp_server#installation).
+
+### Un prompt per cominciare
+
+Questo prompt, tradotto dall'"Agent quickstart" del README di opensdmx, si incolla in un agente che può eseguire comandi. Fa verificare l'installazione, leggere l'help e fare una prima ricerca, senza scaricare dati.
+
+```text
+Aiutami a usare opensdmx (https://github.com/ondata/opensdmx), una CLI Python per trovare e scaricare statistiche ufficiali da Eurostat, ISTAT, OCSE, BCE e altri fornitori SDMX.
+
+1. Controlla `opensdmx --version`. Se è disponibile, usalo senza reinstallarlo. Se manca, controlla che ci siano Python 3.12+ e uv, spiegami cosa manca e chiedimi il permesso prima di installare o modificare qualcosa. L'installazione documentata della CLI è `uv tool install opensdmx`; dopo, controlla di nuovo la versione.
+2. Leggi `opensdmx --help` e `opensdmx search --help`. L'help è pensato per gli agenti: usalo come guida principale e leggi l'help di ogni comando prima di usarlo. Per tutto il resto, consulta https://github.com/ondata/opensdmx/blob/main/README.md
+3. Fai una prima ricerca limitata: `opensdmx search unemployment --provider eurostat --n 3`. Mostrami gli ID e i titoli reali dei dataset. Sono metadati del catalogo, non dati sulla disoccupazione; la ricerca usa una cache locale, quindi dimmi quanto è aggiornata solo se lo sai. Non scaricare ancora osservazioni.
+4. In un unico messaggio, chiedimi quale paese, periodo e tema statistico voglio esplorare, suggerisci due o tre passi successivi utili e proponimi la skill facoltativa sdmx-explorer, se non è già installata: https://github.com/ondata/opensdmx/blob/main/skills/sdmx-explorer/SKILL.md. Non installarla senza la mia approvazione.
+
+Prima di scaricare dati, esamina il dataset scelto con `info` e trova i codici validi per i filtri con `constraints`, non solo con le codelist generali di `values`. Se i constraints non sono disponibili, spiega il limite e segui la strada documentata per quel fornitore; non indovinare mai i codici. Conferma con me i filtri e tieni piccolo il primo download. Controlla unità, frequenza, territorio e destagionalizzazione; distingui le osservazioni mancanti dallo zero e i dati pubblicati dai risultati calcolati.
+
+Mostrami i comandi usati e i loro risultati reali, il fornitore, le date disponibili ed eventuali limiti o errori parziali. Se documentazione, installazione, rete, credenziali o esecuzione non sono disponibili, spiega cosa è bloccato e indica passi manuali sicuri o comandi documentati, dove possibile. Non inventare mai risultati e non dire di aver eseguito un comando che non hai eseguito. Rispondi nella mia lingua.
+```
+
+Per partire da Istat, al punto 3 basta cambiare la ricerca, per esempio `opensdmx search "incidenti comuni" --provider istat --n 3`.
+
+### Un esempio di sessione
+
+Alla domanda "quanti feriti in incidenti stradali a Bari negli ultimi anni?", un agente con opensdmx procede così. Gli output sono reali, del 3 dicembre 2026.
+
+Cerca il dataset:
+
+```bash
+opensdmx -o csv search "incidenti comuni" --provider istat --n 3
+```
+
+```
+df_id,df_description,category,score
+41_983_DF_DCIS_INCIDMORFER_COM_1,"Incidenti, morti e feriti - comuni",Incidenti stradali,19.66
+41_983,"Incidenti, morti e feriti - comuni",CAT_729_995_97024,18.14
+41_993_DCIS_VEICOLIPRA_COM_1,Veicoli - Pubblico registro automobilistico - comuni,Incidenti stradali,13.46
+```
+
+Due dataflow hanno lo stesso nome: è un caso frequente nel catalogo Istat, e l'agente deve dire quale usa e perché. Qui si usa `41_983`, quello degli esempi di questa guida.
+
+Trova il codice di Bari tra quelli presenti nel dataset e i valori delle altre dimensioni con `info` e `constraints` (vedi [Come è fatto un dataset Istat](#come-è-fatto-un-dataset-istat)):
+
+```bash
+opensdmx -o csv values 41_983 REF_AREA --provider istat --grep '^072006$'
+```
+
+```
+id,name,in_dataflow
+072006,Bari,true
+```
+
+Scarica i dati e salva la query per poterla rieseguire:
+
+```bash
+opensdmx get 41_983 --provider istat --REF_AREA 072006 --DATA_TYPE KILLINJ --RESULT F \
+  --start-period 2023 --query-file bari.yaml --out bari.csv
+```
+
+```
+DATAFLOW,FREQ,REF_AREA,DATA_TYPE,RESULT,TIME_PERIOD,OBS_VALUE,...
+IT1:41_983(1.0),A,072006,KILLINJ,F,2023-01-01,2238.0,...
+IT1:41_983(1.0),A,072006,KILLINJ,F,2024-01-01,2528.0,...
+IT1:41_983(1.0),A,072006,KILLINJ,F,2025-01-01,2676.0,...
+```
+
+opensdmx scrive il periodo annuale come data (`2023-01-01`) e il valore come numero decimale (`2238.0`); nella risposta CSV di Istat sono `2023` e `2238`.
+
+Con il server MCP la stessa domanda passa per `get_territorial_codes` (nome `Bari`, livello `comune`, risposta `072006`) e `get_data` (dataflow `41_983`, filtri `REF_AREA=072006`, `DATA_TYPE=KILLINJ`, `RESULT=F`, periodo 2023-2025), che restituisce gli stessi valori: 2238, 2528 e 2676.
+
+Il controllo finale è aprire la chiamata diretta, che dà gli stessi numeri: <https://esploradati.istat.it/SDMXWS/rest/data/41_983/A.072006.KILLINJ.F?startPeriod=2023&format=csv>
+
+### Le regole da dare all'agente
+
+Queste regole valgono con qualsiasi strumento, e conviene scriverle nel prompt o nelle istruzioni dell'agente:
+
+1. **Ogni numero deve venire da una chiamata.** L'agente mostra il comando o l'URL usato, così il dato si può verificare e ripetere.
+2. **I codici dei filtri si prendono dal constraint del dataset, non dalla codelist.** Un codice della codelist che non compare nel dataset dà `404 NoRecordsFound` (vedi [Come è fatto un dataset Istat](#come-è-fatto-un-dataset-istat)).
+3. **Filtrare sempre, e provare prima con poco.** `lastNObservations` vale per ogni serie: senza filtri, anche `lastNObservations=5` scarica i dati di tutti i comuni.
+4. **Rispettare il limite di richieste di Istat.** opensdmx e il server MCP lo fanno da soli; con chiamate dirette va gestito a mano.
+5. **Controllare l'ultimo anno quando si usa `endPeriod`.** Istat restituisce un anno in più di quello chiesto (vedi [Specifiche OpenAPI ufficiali](#specifiche-openapi-ufficiali)).
+6. **Controllare cosa si sta leggendo:** unità di misura, frequenza, territorio, e la differenza tra un dato mancante e uno zero.
+
+[`torna su`](#perché-questa-guida)
 
 ## Altre banche dati ISTAT accessibili allo stesso modo
 
-L'Istat - come è possibile leggere [qui](https://www.istat.it/it/metodi-e-strumenti/web-service-sdmx) - espone nelle stesse modalità anche queste altre 3 banche dati:
+L'Istat - come si legge nella [pagina Istat sul web service SDMX](https://www.istat.it/it/metodi-e-strumenti/web-service-sdmx) - espone nelle stesse modalità anche queste altre 3 banche dati:
 
 - Censimento agricoltura 2010: <http://sdmx.istat.it/WS_CENSAGR/>
 - Censimento popolazione e abitazioni 2011: <http://sdmx.istat.it/WS_CENSPOP/>
@@ -981,6 +984,7 @@ Le API ISTAT SDMX restituiscono i seguenti codici di stato HTTP:
 **Errori client:**
 
 - `400 Bad Request`: sintassi query non valida
+- `404 Not Found`: nessun dato corrisponde alla richiesta; sui dati la risposta contiene il testo `NoRecordsFound` (vedi [Dati vuoti o nessun risultato](#dati-vuoti-o-nessun-risultato))
 - `406 Not Acceptable`: formato richiesto non supportato
 - `413 Request Entity Too Large`: risposta troppo grande (ridurre scope query)
 - `414 URI Too Long`: URL troppo lungo (semplificare filtri)
@@ -1129,11 +1133,11 @@ curl "..."
 
 **Soluzione**:
 
-1. **Testa sempre prima con limiti**:
+1. **Testa sempre prima con un filtro e pochi dati** (vedi [Limitare numero osservazioni](#limitare-numero-osservazioni)):
    ```bash
-   # Prima scopri quanto è grande il dataset
+   # Una sola serie, ultima osservazione
    curl -H "Accept: application/vnd.sdmx.data+csv;version=1.0.0" \
-     "https://esploradati.istat.it/SDMXWS/rest/data/41_983?firstNObservations=10"
+     "https://esploradati.istat.it/SDMXWS/rest/data/41_983/A.082053.KILLINJ.F?lastNObservations=1"
    ```
 
 2. **Usa `detail=serieskeysonly` per esplorare**:
@@ -1212,21 +1216,30 @@ curl -kL "https://esploradati.istat.it/SDMXWS/rest/data/41_983"
 
 **Sintomo**: Il parametro `endPeriod` restituisce un anno in più rispetto a quanto richiesto.
 
-**Causa**: Bug confermato nell'endpoint ISTAT (vedere [nota bug endpoint](#importante---situazione-endpoint-aggiornamento-novembre-2025)).
+**Causa**: bug dell'endpoint ISTAT, segnalato dall'ISTAT Contact Centre a novembre 2025 e ancora presente il 3 dicembre 2026. Con i feriti in incidenti stradali a Palermo:
+
+- `endPeriod=2020` restituisce i dati fino al 2021
+- `endPeriod=2019` restituisce i dati fino al 2020
+- `startPeriod=2018&endPeriod=2020` restituisce 2018, 2019, 2020 e 2021, anche scrivendo `endPeriod=2020-12-31`
 
 **Soluzione - Workaround**:
 
 ```bash
 # ❌ PROBLEMA: per ottenere dati fino al 2020, NON usare endPeriod=2020
-curl "https://esploradati.istat.it/SDMXWS/rest/data/41_983?endPeriod=2020"
+curl -kL -H "Accept: application/vnd.sdmx.data+csv;version=1.0.0" \
+  "https://esploradati.istat.it/SDMXWS/rest/data/41_983/A.082053.KILLINJ.F?endPeriod=2020"
 # Restituisce dati fino al 2021! ⚠️
 
 # ✅ WORKAROUND: per dati fino al 2020, usa endPeriod=2019
-curl "https://esploradati.istat.it/SDMXWS/rest/data/41_983?endPeriod=2019"
+curl -kL -H "Accept: application/vnd.sdmx.data+csv;version=1.0.0" \
+  "https://esploradati.istat.it/SDMXWS/rest/data/41_983/A.082053.KILLINJ.F?endPeriod=2019"
 
-# ✅ ALTERNATIVA: usa lastNObservations invece di endPeriod
-curl "https://esploradati.istat.it/SDMXWS/rest/data/41_983?lastNObservations=10"
+# ✅ ALTERNATIVA: per gli anni più recenti, usa lastNObservations invece di endPeriod
+curl -kL -H "Accept: application/vnd.sdmx.data+csv;version=1.0.0" \
+  "https://esploradati.istat.it/SDMXWS/rest/data/41_983/A.082053.KILLINJ.F?lastNObservations=10"
 ```
+
+Dopo ogni download con `endPeriod` conviene controllare l'ultimo anno presente nei dati.
 
 ### Come ottenere aiuto
 
@@ -1237,7 +1250,7 @@ Se il problema persiste:
    ```bash
    ./script/test_readme_examples.sh
    ```
-   Questo script testa automaticamente tutti gli esempi della guida (16 test in ~2-3 minuti) e ti dice esattamente cosa funziona e cosa no.
+   Questo script testa automaticamente gli esempi principali della guida (17 test in circa 6 minuti) e ti dice esattamente cosa funziona e cosa no.
 3. **Crea una issue** su GitHub: <https://github.com/ondata/guida-api-istat/issues>
 4. **Consulta la documentazione SDMX** ufficiale: <https://github.com/sdmx-twg/sdmx-rest>
 
@@ -1250,7 +1263,7 @@ Se userete queste API, l'invito è quello di approfondire tramite una o più del
 
 ### ✅ Validazione e test
 
-**Tutti gli esempi presenti in questa guida sono stati testati e verificati funzionanti.**
+**Gli esempi principali di questa guida sono verificati da uno script automatico.**
 
 È disponibile uno script automatico che testa tutti gli esempi del README:
 
@@ -1261,12 +1274,12 @@ Se userete queste API, l'invito è quello di approfondire tramite una o più del
 **Lo script verifica**:
 - ✅ Quick Start (3 esempi)
 - ✅ Metadati (dataflow, datastructure, codelist, availableconstraint)
-- ✅ Formati output (CSV, JSON, XML)
-- ✅ Filtri temporali (startPeriod, endPeriod)
+- ✅ Formati output (CSV, JSON, XML), compreso il parametro `format=csv`
+- ✅ Filtri temporali (startPeriod, endPeriod), compreso il controllo che il bug di `endPeriod` sia ancora presente
 - ✅ Parametri limitazione (firstN/lastN, detail=serieskeysonly)
 - ✅ Filtri dimensionali (singoli e multipli con OR)
 
-**Risultato atteso**: `16/16 test superati` in ~2-3 minuti
+**Risultato atteso**: `17/17 test superati` in circa 6 minuti: prima di ogni chiamata lo script aspetta 15 secondi, per rispettare il limite di richieste di Istat
 
 Questo strumento è utile per:
 - 🔍 Verificare che le API ISTAT siano online e raggiungibili
@@ -1344,7 +1357,7 @@ Lo **SDMX Technical Standards Working Group** ha creato un [*cheatsheet*](https:
 
 **Supported formats**
 
-**Nota**: ISTAT supporta solo selezione formato tramite header `Accept`, non tramite parametro `format` nell'URL.
+**Nota**: il formato si sceglie con l'header `Accept`; per il CSV dei dati funziona anche il parametro `format=csv` nell'URL (verificato il 3 dicembre 2026).
 
 | Formats | Syntax | Testato ✅ |
 | --- | --- | --- |
@@ -1398,6 +1411,6 @@ Lo **SDMX Technical Standards Working Group** ha creato un [*cheatsheet*](https:
 
 Il 14 maggio 2020 è stato organizzato un webinar dal titolo [Le API sui dati statistici di Istat e il progetto SDMX](https://www.youtube.com/watch?v=0OfsXybrweI), con Fabio Spagnuolo (Istat), Vincenzo Patruno (Istat e vicepresidente di onData) e Andrea Borruso (presidente di onData).
 
-<iframe width="560" height="315" src="https://www.youtube.com/embed/0OfsXybrweI" frameborder="0" allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
+<iframe title="Webinar: Le API sui dati statistici di Istat e il progetto SDMX (video YouTube)" width="560" height="315" src="https://www.youtube.com/embed/0OfsXybrweI" frameborder="0" allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
 
 Le slide <https://docs.google.com/presentation/d/1pwGvIpynD6NbPyyodS7a_nUiUoAcwwaLc7H-NlVpnpk/present#slide=id.p1>

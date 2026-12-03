@@ -230,7 +230,7 @@ body {
   font-size: .6rem;
   text-transform: uppercase;
   letter-spacing: .12em;
-  color: rgba(255,255,255,.6);
+  color: rgba(255,255,255,.8); /* contrasto >= 4.5:1 anche sul punto più chiaro della sfumatura */
   font-weight: 700;
   white-space: nowrap;
 }

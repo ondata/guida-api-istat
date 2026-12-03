@@ -22,6 +22,10 @@ total_tests=0
 passed_tests=0
 failed_tests=0
 
+# Pausa prima di ogni chiamata: ISTAT limita le richieste per IP (vedi README).
+# 15 secondi = 4 chiamate al minuto. Si cambia con: PAUSA=20 ./script/test_readme_examples.sh
+PAUSA="${PAUSA:-15}"
+
 # Funzione di test
 test_endpoint() {
     local test_name="${1}"
@@ -30,6 +34,7 @@ test_endpoint() {
     
     total_tests=$((total_tests + 1))
     echo -e "\n${YELLOW}[TEST ${total_tests}]${NC} ${test_name}"
+    sleep "${PAUSA}"
     
     # Timeout di 45 secondi per test
     if timeout 45s bash -c "${curl_cmd}" > "${test_dir}/test_${total_tests}.output" 2>&1; then
@@ -44,7 +49,8 @@ test_endpoint() {
     echo -e "${RED}✗ FAILED${NC}"
     echo "   Output salvato in: ${test_dir}/test_${total_tests}.output"
     failed_tests=$((failed_tests + 1))
-    return 1
+    # 0 anche in caso di errore: con set -e un 1 fermerebbe lo script prima del riepilogo
+    return 0
 }
 
 echo "=========================================="
@@ -74,8 +80,8 @@ fi
 echo -e "\n${YELLOW}=== QUICK START EXAMPLES ===${NC}"
 
 test_endpoint \
-    "Esempio 1: Primi 5 record incidenti (CSV)" \
-    'curl -kL -s -w "\nHTTP_CODE:%{http_code}" -H "Accept: application/vnd.sdmx.data+csv;version=1.0.0" "https://esploradati.istat.it/SDMXWS/rest/data/41_983?lastNObservations=5"' \
+    "Esempio 1: Ultimo anno incidenti a Palermo (CSV)" \
+    'curl -kL -s -w "\nHTTP_CODE:%{http_code}" -H "Accept: application/vnd.sdmx.data+csv;version=1.0.0" "https://esploradati.istat.it/SDMXWS/rest/data/41_983/A.082053..?lastNObservations=1"' \
     "HTTP_CODE:200"
 
 test_endpoint \
@@ -92,11 +98,6 @@ test_endpoint \
 # SEZIONE: Metadati
 # ============================================
 echo -e "\n${YELLOW}=== METADATI ===${NC}"
-
-test_endpoint \
-    "Dataflow IT1 (lista completa)" \
-    'curl -kL -s -w "\nHTTP_CODE:%{http_code}" "https://esploradati.istat.it/SDMXWS/rest/dataflow/IT1"' \
-    "HTTP_CODE:200"
 
 test_endpoint \
     "Datastructure DCIS_INCIDMORFER_COM" \
@@ -119,13 +120,13 @@ test_endpoint \
 echo -e "\n${YELLOW}=== FORMATI OUTPUT ===${NC}"
 
 test_endpoint \
-    "Formato CSV (primissimi 3 record)" \
-    'curl -kL -s -w "\nHTTP_CODE:%{http_code}" -H "Accept: application/vnd.sdmx.data+csv;version=1.0.0" "https://esploradati.istat.it/SDMXWS/rest/data/41_983?firstNObservations=3"' \
+    "Formato CSV (Palermo feriti, primi 3 record)" \
+    'curl -kL -s -w "\nHTTP_CODE:%{http_code}" -H "Accept: application/vnd.sdmx.data+csv;version=1.0.0" "https://esploradati.istat.it/SDMXWS/rest/data/41_983/A.082053.KILLINJ.F?firstNObservations=3"' \
     "DATAFLOW"
 
 test_endpoint \
-    "Formato JSON semplificato (3 record)" \
-    'curl -kL -s -w "\nHTTP_CODE:%{http_code}" -H "Accept: application/json" "https://esploradati.istat.it/SDMXWS/rest/data/41_983?firstNObservations=3"' \
+    "Formato JSON semplificato (Palermo feriti, 3 record)" \
+    'curl -kL -s -w "\nHTTP_CODE:%{http_code}" -H "Accept: application/json" "https://esploradati.istat.it/SDMXWS/rest/data/41_983/A.082053.KILLINJ.F?firstNObservations=3"' \
     "dataSets"
 
 test_endpoint \
@@ -133,15 +134,27 @@ test_endpoint \
     'curl -kL -s -w "\nHTTP_CODE:%{http_code}" -H "Accept: application/vnd.sdmx.structure+json;version=1.0" "https://esploradati.istat.it/SDMXWS/rest/dataflow/IT1/115_333/1.0"' \
     "HTTP_CODE:200"
 
+test_endpoint \
+    "Formato CSV con parametro format=csv (Bari feriti dal 2023)" \
+    'curl -kL -s -w "\nHTTP_CODE:%{http_code}" "https://esploradati.istat.it/SDMXWS/rest/data/41_983/A.072006.KILLINJ.F?startPeriod=2023&format=csv"' \
+    "IT1:41_983"
+
 # ============================================
 # SEZIONE: Filtri temporali
 # ============================================
 echo -e "\n${YELLOW}=== FILTRI TEMPORALI ===${NC}"
 
 test_endpoint \
-    "Filtro anno (2020, primi 5 record)" \
-    'curl -kL -s -w "\nHTTP_CODE:%{http_code}" -H "Accept: application/vnd.sdmx.data+csv;version=1.0.0" "https://esploradati.istat.it/SDMXWS/rest/data/41_983?startPeriod=2020&endPeriod=2020&firstNObservations=5"' \
+    "Filtro anno (Palermo feriti, 2020)" \
+    'curl -kL -s -w "\nHTTP_CODE:%{http_code}" -H "Accept: application/vnd.sdmx.data+csv;version=1.0.0" "https://esploradati.istat.it/SDMXWS/rest/data/41_983/A.082053.KILLINJ.F?startPeriod=2020&endPeriod=2020"' \
     "HTTP_CODE:200"
+
+# Il README documenta il bug: endPeriod=2020 restituisce anche il 2021.
+# Se questo test fallisce, forse ISTAT ha corretto il bug e il README va aggiornato.
+test_endpoint \
+    "Bug endPeriod ancora presente (endPeriod=2020 restituisce il 2021)" \
+    'curl -kL -s -w "\nHTTP_CODE:%{http_code}" -H "Accept: application/vnd.sdmx.data+csv;version=1.0.0" "https://esploradati.istat.it/SDMXWS/rest/data/41_983/A.082053.KILLINJ.F?endPeriod=2020"' \
+    ",2021,"
 
 # ============================================
 # SEZIONE: Parametri di limitazione
@@ -149,18 +162,18 @@ test_endpoint \
 echo -e "\n${YELLOW}=== PARAMETRI LIMITAZIONE ===${NC}"
 
 test_endpoint \
-    "firstNObservations=10" \
-    'curl -kL -s -w "\nHTTP_CODE:%{http_code}" -H "Accept: application/vnd.sdmx.data+csv;version=1.0.0" "https://esploradati.istat.it/SDMXWS/rest/data/41_983?firstNObservations=10"' \
+    "firstNObservations=10 (Palermo, 3 serie)" \
+    'curl -kL -s -w "\nHTTP_CODE:%{http_code}" -H "Accept: application/vnd.sdmx.data+csv;version=1.0.0" "https://esploradati.istat.it/SDMXWS/rest/data/41_983/A.082053..?firstNObservations=10"' \
     "HTTP_CODE:200"
 
 test_endpoint \
-    "lastNObservations=5" \
-    'curl -kL -s -w "\nHTTP_CODE:%{http_code}" -H "Accept: application/vnd.sdmx.data+csv;version=1.0.0" "https://esploradati.istat.it/SDMXWS/rest/data/41_983?lastNObservations=5"' \
+    "lastNObservations=10 (Palermo feriti)" \
+    'curl -kL -s -w "\nHTTP_CODE:%{http_code}" -H "Accept: application/vnd.sdmx.data+csv;version=1.0.0" "https://esploradati.istat.it/SDMXWS/rest/data/41_983/A.082053.KILLINJ.F?lastNObservations=10"' \
     "HTTP_CODE:200"
 
 test_endpoint \
-    "detail=serieskeysonly (solo chiavi)" \
-    'curl -kL -s -w "\nHTTP_CODE:%{http_code}" "https://esploradati.istat.it/SDMXWS/rest/data/41_983?detail=serieskeysonly&firstNObservations=10"' \
+    "detail=serieskeysonly (solo chiavi, Palermo)" \
+    'curl -kL -s -w "\nHTTP_CODE:%{http_code}" "https://esploradati.istat.it/SDMXWS/rest/data/41_983/A.082053..?detail=serieskeysonly"' \
     "HTTP_CODE:200"
 
 # ============================================

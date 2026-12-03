@@ -20,6 +20,35 @@
 - `data/41_983/A.082053.VEHICINV.?lastNObservations=1` → 404 `NoRecordsFound` (codice nella codelist ma non nel dataset)
 - Rendering Mermaid: sezione convertita con kramdown GFM + rouge e aperta in browser a 420 e 1280 px, diagramma disegnato, nessun errore in console, nessuno scorrimento orizzontale. Non ancora verificato sul sito pubblicato
 
+### Accessibilità minima del sito
+
+- Audit con axe-core 4.10.2 (regole WCAG 2.0/2.1 A e AA) sulla pagina pubblicata: 2 violazioni, `frame-title` (iframe del webinar senza titolo) e `summary-name` (menu "…" del grafico Vega, solo icona)
+- Corretti: titolo all'iframe; `aria-label` al menu del grafico; `description` nella specifica `esempi/ISTAT_01.json` (diventa `aria-label` del grafico) e didascalia visibile; `accTitle`/`accDescr` nel diagramma Mermaid (titolo e descrizione accessibili, `aria-labelledby`); testo alternativo dell'immagine di Postman (era "image"); link "qui"/"questo" sostituiti da testo descrittivo
+- Contrasto: `.brand-label` (bianco 60%) era 3,49:1 sul punto più chiaro della sfumatura dell'intestazione; portato all'80% (4,97:1). Gli altri casi che axe non valuta da solo sono sopra 4,5:1 (codice 10,04:1, etichette Mermaid 10,89:1, pulsante intestazione 5,84:1)
+- Verifica su pagina ricostruita in locale (kramdown GFM + layout): 0 violazioni, 31 controlli superati, nessun errore in console
+- Già presenti: `lang`, link "salta al contenuto", landmark, etichette ARIA sui pulsanti, focus visibile, `prefers-reduced-motion`
+
+### Script di test
+
+- `script/test_readme_examples.sh`: pausa di 15 s prima di ogni chiamata (variabile `PAUSA`); un test fallito non ferma più lo script (`set -e` lo interrompeva prima del riepilogo); test sui dati filtrati; tolto il doppione dell'elenco dataflow; aggiunti test per `format=csv` e per la presenza del bug `endPeriod`. Esito: 17/17 in 362 s. Descrizione nel README aggiornata
+
+### Pulizia di duplicati e ridondanze nel README (verifiche 12:58-13:02 UTC)
+
+- "Applicare dei filtri": tolte "Schema dati" e "Quali codici/valori disponibili" (dataflow, DSD, codelist e availableconstraint già spiegati in "Come è fatto un dataset Istat"); restano introduzione con rimando e "Costruire l'URL". Tabella `CL_FREQ` e link ai file in `esempi/` spostati nella sezione nuova
+- Bug `endPeriod`: una sola spiegazione completa, nel troubleshooting, con esempi filtrati verificati (`endPeriod=2020` → fino al 2021, `endPeriod=2019` → fino al 2020); altrove una riga con link. Corretti 2 link rotti a `#importante---situazione-endpoint-aggiornamento-novembre-2025`
+- "Limitare numero osservazioni": spiegato che il limite vale per ogni serie; esempi filtrati (le serie di Palermo sono 3: `firstNObservations=10` dà 30 osservazioni). Consigli ripetuti in "Prossimi passi", "Costruire l'URL" e "Timeout" ridotti a una riga con link; esempio di "Timeout" filtrato
+- "Codici di risposta HTTP": aggiunto `404 Not Found` (`NoRecordsFound`)
+- Passo 5 della sezione nuova: filtro con i codici del constraint (`KILLINJ+ROADACC`) invece della chiamata identica al Quick Start
+- `script/test_readme_examples.sh`: test dell'Esempio 1 allineato al nuovo Quick Start. Da valutare: lo script fa 16 chiamate in 2-3 minuti, il banner della guida parla di un limite Istat di 5 query al minuto
+- Tutti i 74 link interni del README puntano a un titolo esistente
+
+### Nuova sezione "Usare le API Istat con un agente AI"
+
+- L'agente costruisce le chiamate, il numero arriva da Istat; strumenti alla pari: opensdmx (CLI progettata per l'uso agentico, skill `sdmx-explorer`) e ISTAT MCP Server
+- Prompt "Agent quickstart" di opensdmx tradotto in italiano; esempio di sessione Bari 2023-2025 (2238, 2528, 2676, uguali con opensdmx, MCP e chiamata diretta); sei regole per l'agente
+- Verifiche (12:50-12:55 UTC): attesa automatica di 15 s di opensdmx anche tra comandi separati; messaggio d'errore su codice assente; `--query-file` + `run`; `get_territorial_codes` e `get_data` del server MCP
+- Scoperto e corretto: il parametro `format=csv` funziona (200, CSV), mentre due note del README dicevano il contrario; esempio aggiunto in "Cambiare formato di output"
+
 ### Grafico Vega-Lite e sezione SDMX 3.0 / HVD (verifiche 12:45-12:47 UTC)
 
 - Grafico in "Costruire l'URL": `vegaEmbed` partiva prima delle librerie caricate con `defer` (`ReferenceError`); ora parte su `DOMContentLoaded`. Provato su copia locale della pagina pubblicata: grafico disegnato, nessun errore in console. I dati del grafico (`esempi/filtro_esempio02.csv`) sono fermi al 2018
