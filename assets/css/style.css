@@ -88,6 +88,12 @@ body {
   word-break: break-word;
 }
 
+/* Le etichette dei diagrammi Mermaid sono <p>: a capo solo tra parole */
+.content-article .mermaid p {
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
 /* ── Accessibilità ──────────────────────────────────────────── */
 .skip-link {
   position: fixed;

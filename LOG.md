@@ -20,6 +20,12 @@
 - `data/41_983/A.082053.VEHICINV.?lastNObservations=1` → 404 `NoRecordsFound` (codice nella codelist ma non nel dataset)
 - Rendering Mermaid: sezione convertita con kramdown GFM + rouge e aperta in browser a 420 e 1280 px, diagramma disegnato, nessun errore in console, nessuno scorrimento orizzontale. Non ancora verificato sul sito pubblicato
 
+### Mermaid sul sito pubblicato (verifica dopo il push, build 57dd247 alle 12:35 UTC)
+
+- Il pulsante "Copia" del sito sta dentro il `<pre>`: il suo testo finiva nel sorgente del diagramma e veniva disegnato come nodo. Ora lo script legge solo il `<code>`
+- `overflow-wrap: anywhere` su `.content-article p` (commit 606d80f) spezzava a metà gli identificativi nelle etichette Mermaid, che sono `<p>`: eccezione in `assets/css/style.css` per `.content-article .mermaid p`
+- Errore già presente prima di queste modifiche: `ReferenceError: vegaEmbed is not defined` nel grafico Vega-Lite di "Costruire l'URL" (lo script inline parte prima delle librerie Vega caricate con `defer`)
+
 ### Correzioni collegate (verificate dal vivo il 2026-12-03, 12:22-12:26 UTC)
 
 - Indice in testa al README: aggiunte le due voci della nuova sezione
