@@ -67,6 +67,8 @@ Fonte: <https://www.istat.it/en/classifications-and-tools/sdmx-web-services/>
 
 Vuoi iniziare subito? Ecco 3 esempi che puoi copiare e provare immediatamente.
 
+Non hai mai usato il terminale, o sei su Windows? Parti da [Prima di iniziare: curl sul tuo computer](primi-passi.md): come controllare di avere `curl` e come fare il primo test su Windows, macOS e Linux.
+
 ### Esempio 1: Il tuo primo dato ISTAT
 
 Scarica l'**ultimo anno disponibile** sugli incidenti stradali a Palermo, in formato **CSV**:
@@ -283,7 +285,7 @@ curl -H "Accept: application/json" \
 
 ### Che strumenti usare
 
-Vista la modalità di accesso, basta un *browser*, `wget`, `cURL` e/o qualsiasi modulo/funzione che in un linguaggio di scripting consenta l'accesso `HTTP` in `GET`.
+Vista la modalità di accesso, basta un *browser*, `wget`, `cURL` e/o qualsiasi modulo/funzione che in un linguaggio di scripting consenta l'accesso `HTTP` in `GET`. Come avere `curl` e fare il primo test su Windows, macOS e Linux è spiegato in [Prima di iniziare: curl sul tuo computer](primi-passi.md).
 
 In alternativa è possibile usare un software di API development e testing, ad esempio `Postman`. Si rimanda al capitolo dedicato: [Come interrogare le API con Postman](#come-interrogare-le-api-con-postman).
 

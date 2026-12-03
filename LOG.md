@@ -20,6 +20,13 @@
 - `data/41_983/A.082053.VEHICINV.?lastNObservations=1` → 404 `NoRecordsFound` (codice nella codelist ma non nel dataset)
 - Rendering Mermaid: sezione convertita con kramdown GFM + rouge e aperta in browser a 420 e 1280 px, diagramma disegnato, nessun errore in console, nessuno scorrimento orizzontale. Non ancora verificato sul sito pubblicato
 
+### Nuova pagina "Prima di iniziare: curl sul tuo computer" (`primi-passi.md`)
+
+- Per chi non ha mai usato il terminale: primo test solo con il browser (URL con `format=csv`), poi curl su Windows, macOS e Linux, e una tabella con le opzioni di curl usate nella guida
+- Verificato su Windows 11 (build 26300): `curl.exe` 8.23.0 in `C:\Windows\system32`; in Windows PowerShell 5.1 `curl` è alias di `Invoke-WebRequest` (errore riportato nella pagina); in PowerShell 7.6 e nel Prompt dei comandi `curl` è curl; chiamata a Istat da PowerShell con `curl.exe` e a capo con l'accento grave ok; in PowerShell 5.1 `>` salva in UTF-16 con BOM, `-o` salva i byte originali, in PowerShell 7 `>` salva correttamente
+- Fonti: annuncio Microsoft su curl in Windows 10 (build 17063, 2018), everything.curl.dev per macOS (curl incluso dal 2001)
+- Collegata: `_config.yml`, link in fondo all'indice laterale, Quick Start e "Che strumenti usare" del README. Verifica in locale: 0 violazioni axe, nessuno scorrimento orizzontale a 1280 e 420 px
+
 ### Indice laterale fisso su desktop
 
 - `overflow-x: hidden` su `html` e `body` (commit 113f0b4, per evitare lo scorrimento orizzontale su mobile) rendeva il `body` un contenitore di scorrimento: l'indice laterale e l'intestazione, `position: sticky`, scorrevano via con la pagina
