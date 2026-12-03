@@ -23,6 +23,8 @@ Fonte: <https://www.istat.it/en/classifications-and-tools/sdmx-web-services/>
 - [Come interrogare le API](#come-interrogare-le-api)
   - [SEP (Single Exit Point)](#sep-single-exit-point)
   - [Che strumenti usare](#che-strumenti-usare)
+  - [Come è fatto un dataset Istat](#come-è-fatto-un-dataset-istat)
+    - [Seguire la catena passo per passo](#seguire-la-catena-passo-per-passo)
   - [Accedere ai metadati](#accedere-ai-metadati)
   - [Accedere ai dati](#accedere-ai-dati)
   - [Verificare disponibilità dati (availableconstraint)](#verificare-disponibilità-dati-availableconstraint)
@@ -64,35 +66,36 @@ Vuoi iniziare subito? Ecco 3 esempi che puoi copiare e provare immediatamente.
 
 ### Esempio 1: Il tuo primo dato ISTAT
 
-Scarica gli **ultimi 5 record** sugli incidenti stradali in formato **CSV**:
+Scarica l'**ultimo anno disponibile** sugli incidenti stradali a Palermo, in formato **CSV**:
 
 ```bash
 curl -kL -H "Accept: application/vnd.sdmx.data+csv;version=1.0.0" \
-  "https://esploradati.istat.it/SDMXWS/rest/data/41_983?lastNObservations=5"
+  "https://esploradati.istat.it/SDMXWS/rest/data/41_983/A.082053..?lastNObservations=1"
 ```
 
 **Output:**
 
 ```csv
 DATAFLOW,FREQ,REF_AREA,DATA_TYPE,RESULT,TIME_PERIOD,OBS_VALUE,...
-IT1:41_983(1.0),A,001001,KILLINJ,F,2024,5,...
-IT1:41_983(1.0),A,001001,KILLINJ,F,2023,6,...
-IT1:41_983(1.0),A,001001,KILLINJ,F,2022,5,...
+IT1:41_983(1.0),A,082053,KILLINJ,F,2025,2488,...
+IT1:41_983(1.0),A,082053,KILLINJ,M,2025,28,...
+IT1:41_983(1.0),A,082053,ROADACC,9,2025,1908,...
 ```
 
 ✅ **Cosa hai fatto:**
 
-- Interrogato dataset `41_983` (Incidenti stradali - comuni)
+- Interrogato dataset `41_983` (Incidenti stradali - comuni), filtrato sul comune di Palermo (`082053`)
 - Richiesto formato CSV con header `Accept`
-- Limitato a 5 osservazioni più recenti con `lastNObservations`
+- Limitato all'osservazione più recente di ogni serie con `lastNObservations=1`
+
+`lastNObservations` vale per ogni serie, non per l'intera risposta: senza il filtro su Palermo, `data/41_983?lastNObservations=5` restituisce le ultime 5 osservazioni di tutti i comuni, circa 6,7 MB (prova del 3 dicembre 2026).
 
 ### Esempio 2: Trova tutti i dataset disponibili
 
-Scarica l'elenco di **tutti i dataset** ISTAT interrogabili (circa 450):
+Scarica l'elenco di **tutti i dataset** ISTAT interrogabili (5051 il 3 dicembre 2026, un file XML di circa 14 MB):
 
 ```bash
-curl -kL "https://esploradati.istat.it/SDMXWS/rest/dataflow
-/IT1" > dataflow.xml
+curl -kL "https://esploradati.istat.it/SDMXWS/rest/dataflow/IT1" > dataflow.xml
 ```
 
 Apri `dataflow.xml` e cerca dataset di tuo interesse. Ogni `<structure:Dataflow id="...">` è un dataset disponibile.
@@ -121,9 +124,9 @@ curl -kL -H "Accept: application/vnd.sdmx.data+csv;version=1.0.0" \
 
 ```csv
 DATAFLOW,FREQ,REF_AREA,DATA_TYPE,RESULT,TIME_PERIOD,OBS_VALUE,...
+IT1:41_983(1.0),A,082053,KILLINJ,F,2025,2488,...
 IT1:41_983(1.0),A,082053,KILLINJ,F,2024,2576,...
 IT1:41_983(1.0),A,082053,KILLINJ,F,2023,2503,...
-IT1:41_983(1.0),A,082053,KILLINJ,F,2022,2346,...
 ```
 
 ✅ **Cosa hai fatto:**
@@ -131,7 +134,7 @@ IT1:41_983(1.0),A,082053,KILLINJ,F,2022,2346,...
 - Applicato filtri dimensionali: `A.082053.KILLINJ.F`
   - `A` = frequenza Annuale
   - `082053` = codice comune Palermo
-  - `KILLINJ` = tipo dato (killed/injured)
+  - `KILLINJ` = tipo dato, morti e feriti (killed/injured)
   - `F` = feriti
 - Richiesto ultimi 10 record con `lastNObservations=10` (in questo caso 10 anni perché frequenza è annuale)
 
@@ -301,6 +304,191 @@ Vista la modalità di accesso, basta un *browser*, `wget`, `cURL` e/o qualsiasi 
 
 In alternativa è possibile usare un software di API development e testing, ad esempio `Postman`. Si rimanda al capitolo dedicato: [Come interrogare le API con Postman](#come-interrogare-le-api-con-postman).
 
+### Come è fatto un dataset Istat
+
+Un dataset Istat non è una tabella unica, ma un insieme di oggetti collegati, ognuno con il suo indirizzo nelle API. Si può pensare a un libro: il *dataflow* è la copertina, la *DSD* è l'indice che dice di quali capitoli è fatto, le *codelist* sono i glossari a cui l'indice rimanda. Conoscere questa catena serve a scrivere i filtri nell'ordine giusto e a capire perché un codice a volte non restituisce niente.
+
+Questo è lo schema per il dataset sugli incidenti stradali nei comuni, `41_983`:
+
+```mermaid
+flowchart TB
+  DF["Dataflow IT1:41_983(1.0)<br/>Incidenti, morti e feriti - comuni"]
+  DSD["DSD IT1:DCIS_INCIDMORFER_COM(1.0)<br/>la struttura del dataset"]
+  DIM["Dimensioni, in quest'ordine<br/>FREQ, REF_AREA, DATA_TYPE,<br/>RESULT, TIME_PERIOD"]
+  OBS["Misura OBS_VALUE<br/>e attributi (stato, unità, note)"]
+  CS["Concept scheme<br/>cosa significa una dimensione<br/>es. RESULT = Esito"]
+  CL["Codelist<br/>i codici possibili<br/>es. CL_TIPO_DATO22, 7 codici"]
+  CC["Constraint<br/>i codici presenti davvero<br/>es. 2 dei 7"]
+  DF --> DSD
+  DSD --> DIM
+  DSD --> OBS
+  DIM --> CS
+  DIM --> CL
+  CL --> CC
+  DF -.-> CC
+```
+
+Gli oggetti, in breve:
+
+- `dataflow`: il dataset che si interroga, con un ID (`41_983`), un nome e il riferimento alla sua DSD.
+- `datastructure` (DSD, *Data Structure Definition*): la struttura. Elenca le dimensioni nell'ordine in cui vanno scritte nel filtro dei dati, la misura (`OBS_VALUE`, il valore) e gli attributi (stato del dato, unità di misura, note).
+- `conceptscheme`: il dizionario dei concetti. Dice cosa rappresenta ogni dimensione, per esempio che `DATA_TYPE` è l'"Indicatore" e `RESULT` l'"Esito". In `41_983` i concetti vengono da due concept scheme, `CROSS_DOMAIN` (per esempio `FREQ`, `REF_AREA`, `TIME_PERIOD`) e `TERRIT_DOMAIN` (`DATA_TYPE`, `RESULT`).
+- `codelist`: l'elenco dei codici ammessi per una dimensione, con le etichette. Una codelist è condivisa tra più dataset, quindi contiene di solito più codici di quelli usati in un singolo dataset.
+- *constraint*: i codici che compaiono davvero nei dati di quel dataset. Si chiede con `availableconstraint`.
+
+Il riferimento `IT1:41_983(1.0)` che compare nelle risposte si legge come agenzia (`IT1`, cioè Istat), ID e versione.
+
+#### Seguire la catena passo per passo
+
+Ogni passaggio è mostrato in due modi: con la chiamata HTTP, qui fatta con `cURL`, e con [opensdmx](https://github.com/ondata/opensdmx), una CLI per le API SDMX che fa le stesse chiamate e mostra il risultato in forma leggibile (si installa con `uv tool install opensdmx`). Gli output sono estratti di risposte reali, del 3 dicembre 2026.
+
+**1. Il dataflow punta alla DSD**
+
+```bash
+curl -kL -H "Accept: application/vnd.sdmx.structure+xml;version=2.1" \
+  "https://esploradati.istat.it/SDMXWS/rest/dataflow/IT1/41_983"
+```
+
+```xml
+<structure:Dataflow id="41_983" agencyID="IT1" version="1.0" isFinal="true">
+  <common:Name xml:lang="it">Incidenti, morti e feriti - comuni</common:Name>
+  <structure:Structure>
+    <Ref id="DCIS_INCIDMORFER_COM" version="1.0" agencyID="IT1" package="datastructure" class="DataStructure" />
+  </structure:Structure>
+</structure:Dataflow>
+```
+
+Con opensdmx, `info` legge dataflow e DSD in un colpo solo:
+
+```bash
+opensdmx info 41_983 --provider istat
+```
+
+```
+╭───────────────── Dataset Info ──────────────────╮
+│ ID:          41_983                             │
+│ Version:     1.0                                │
+│ Description: Incidenti, morti e feriti - comuni │
+│ Category:    CAT_729_995_97024                  │
+│ Structure:   DCIS_INCIDMORFER_COM               │
+╰─────────────────────────────────────────────────╯
+                        Dimensions
+┏━━━━━━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━┓
+┃ dimension_id ┃ position ┃ codelist_id    ┃ description ┃
+┡━━━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━┩
+│ FREQ         │ 1        │ CL_FREQ        │ Frequency   │
+│ REF_AREA     │ 2        │ CL_ITTER107    │ Territory   │
+│ DATA_TYPE    │ 3        │ CL_TIPO_DATO22 │ Data type   │
+│ RESULT       │ 4        │ CL_ESITO       │ Result      │
+└──────────────┴──────────┴────────────────┴─────────────┘
+```
+
+**2. La DSD elenca le dimensioni, con concetto e codelist**
+
+```bash
+curl -kL -H "Accept: application/vnd.sdmx.structure+xml;version=2.1" \
+  "https://esploradati.istat.it/SDMXWS/rest/datastructure/IT1/DCIS_INCIDMORFER_COM"
+```
+
+Ogni dimensione ha una posizione, un concetto e una codelist. Questa è la terza:
+
+```xml
+<structure:Dimension id="DATA_TYPE" position="3">
+  <structure:ConceptIdentity>
+    <Ref id="DATA_TYPE" maintainableParentID="TERRIT_DOMAIN" maintainableParentVersion="1.0" agencyID="IT1" package="conceptscheme" class="Concept" />
+  </structure:ConceptIdentity>
+  <structure:LocalRepresentation>
+    <structure:Enumeration>
+      <Ref id="CL_TIPO_DATO22" version="1.0" agencyID="IT1" package="codelist" class="Codelist" />
+```
+
+La posizione è quella da rispettare nel filtro dei dati: `A.082053..` vuol dire `FREQ=A`, `REF_AREA=082053` (Palermo), tutti i `DATA_TYPE` e tutti i `RESULT`. Il tempo (`TIME_PERIOD`) non va nel filtro, si limita con `startPeriod` e `endPeriod`.
+
+**3. La codelist contiene i codici possibili**
+
+```bash
+curl -kL -H "Accept: application/vnd.sdmx.structure+xml;version=2.1" \
+  "https://esploradati.istat.it/SDMXWS/rest/codelist/IT1/CL_TIPO_DATO22/1.0"
+```
+
+```xml
+<structure:Code id="KILLINJ">
+  <common:Name xml:lang="en">killed and injured</common:Name>
+  <common:Name xml:lang="it">morti e feriti</common:Name>
+</structure:Code>
+```
+
+La codelist ha 7 codici. opensdmx li elenca e, nella colonna `in_dataflow`, indica quali compaiono davvero nel dataset:
+
+```bash
+opensdmx -o csv values 41_983 DATA_TYPE --provider istat
+```
+
+```
+id,name,in_dataflow
+INJUREDINDX,feriti in incidenti stradali - rispetto al totale degli incidenti (valori per cento),false
+KILLEDINDX,morti in incidenti stradali - rispetto al totale degli incidenti (valori per cento),false
+KILLINJ,morti e feriti,true
+ROADACC,incidenti stradali con lesioni alle persone,true
+VEHICFLEET,parco veicolare,false
+VEHICINV,veicoli coinvolti in incidenti stradali,false
+VEHICNEW,veicoli nuovi di fabbrica,false
+```
+
+**4. Il constraint dice quali codici ci sono davvero**
+
+```bash
+curl -kL -H "Accept: application/vnd.sdmx.structure+xml;version=2.1" \
+  "https://esploradati.istat.it/SDMXWS/rest/availableconstraint/41_983/all/all/DATA_TYPE"
+```
+
+```xml
+<common:KeyValue id="DATA_TYPE">
+  <common:Value>KILLINJ</common:Value>
+  <common:Value>ROADACC</common:Value>
+</common:KeyValue>
+```
+
+```bash
+opensdmx -o csv constraints 41_983 DATA_TYPE --provider istat
+```
+
+```
+id,name
+KILLINJ,morti e feriti
+ROADACC,incidenti stradali con lesioni alle persone
+```
+
+Dei 7 codici della codelist, nel dataset ce ne sono 2. Un filtro con `VEHICINV` (`data/41_983/A.082053.VEHICINV.`) è scritto bene, ma la risposta è `404` con il testo `NoRecordsFound`: per i filtri vanno usati i codici del constraint, non quelli della codelist.
+
+**5. I dati**
+
+```bash
+curl -kL -H "Accept: application/vnd.sdmx.data+csv;version=1.0.0" \
+  "https://esploradati.istat.it/SDMXWS/rest/data/41_983/A.082053..?lastNObservations=1"
+```
+
+```
+DATAFLOW,FREQ,REF_AREA,DATA_TYPE,RESULT,TIME_PERIOD,OBS_VALUE,OBS_STATUS,...
+IT1:41_983(1.0),A,082053,KILLINJ,F,2025,2488,,...
+IT1:41_983(1.0),A,082053,KILLINJ,M,2025,28,,...
+IT1:41_983(1.0),A,082053,ROADACC,9,2025,1908,,...
+```
+
+Con l'opzione `--explain`, opensdmx mostra la catena di chiamate che farebbe, senza eseguirle. Quelle segnate `[cached]` sono già nella cache locale, e cambiano da un computer all'altro:
+
+```bash
+opensdmx get 41_983 --provider istat --REF_AREA 082053 --last-n 1 --explain
+```
+
+```
+[cached]      GET https://esploradati.istat.it/SDMXWS/rest/dataflow/IT1
+[cached]      GET https://esploradati.istat.it/SDMXWS/rest/datastructure/ALL/DCIS_INCIDMORFER_COM
+[would fetch] GET https://esploradati.istat.it/SDMXWS/rest/data/41_983/.082053..?lastNObservations=1
+```
+
+Sono gli stessi passaggi: prima il dataflow, poi la DSD per conoscere l'ordine delle dimensioni, infine i dati con il filtro costruito su quell'ordine.
+
 ### Accedere ai metadati
 
 Questa è la struttura dell'URL per accedere ai **metadati**:
@@ -343,7 +531,7 @@ Un esempio è quello che restituisce i **`dataflow`**, ovvero l'elenco dei fluss
 Si ottiene in risposta un file XML come [questo](rawdata/dataflow.xml), che all'interno contiene dei blocchi come quello sottostante, in cui ai dati su "Incidenti, morti e feriti - comuni" è associato l'id `41_983`.
 
 ```xml
-<structure:Dataflow id="41_983" urn="urn:sdmx:org.sdmx.infomodel.datastructure.Dataflow=IT1:41_983(1.0)" agencyID="IT1" version="1.0" isFinal="false">
+<structure:Dataflow id="41_983" agencyID="IT1" version="1.0" isFinal="true">
   <common:Name xml:lang="it">Incidenti, morti e feriti - comuni</common:Name>
   <common:Name xml:lang="en">Road accidents, killed and injured - municipalities</common:Name>
   <structure:Structure>
@@ -352,7 +540,7 @@ Si ottiene in risposta un file XML come [questo](rawdata/dataflow.xml), che all'
 </structure:Dataflow>
 ```
 
-L'elenco ad oggi (3 maggio 2020) dei dataset interrogabili è composto da circa 450 elementi, visualizzabili in [questo file CSV](https://github.com/ondata/guida-api-istat/blob/master/processing/dataflow.csv).
+Il 3 dicembre 2026 l'elenco dei dataset interrogabili è composto da 5051 elementi (erano circa 450 a maggio 2020), visualizzabili in [questo file CSV](https://github.com/ondata/guida-api-istat/blob/master/processing/dataflow.csv).
 
 ### Accedere ai dati
 
@@ -542,10 +730,10 @@ curl -kL "https://esploradati.istat.it/SDMXWS/rest/data/41_983?detail=serieskeys
 ### Applicare dei filtri
 
 Per applicare dei filtri è **necessario** **conoscere** quale sia lo **schema dati** del *dataflow* che si vuole interrogare. Questo è descritto nella risorsa di metadati denominata `datastructure`, che si può interrogare per ID. Ma qual è ad esempio l'ID del *dataset* sugli incidenti stradali, presente in `datastructure`?<br>
-È scritto nel *dataflow*. Si riporta nuovamente quello di sopra e si legge che l'ID di riferimento presente in *datastructure* è  `DCIS_INCIDMORFER_COM`.
+È scritto nel *dataflow*. Si riporta nuovamente quello di sopra e si legge che l'ID di riferimento presente in *datastructure* è  `DCIS_INCIDMORFER_COM`. La catena completa, dal dataflow ai codici presenti nei dati, con i comandi equivalenti di opensdmx, è descritta in [Come è fatto un dataset Istat](#come-è-fatto-un-dataset-istat).
 
 ```xml
-<structure:Dataflow id="41_983" urn="urn:sdmx:org.sdmx.infomodel.datastructure.Dataflow=IT1:41_983(1.0)" agencyID="IT1" version="1.0" isFinal="false">
+<structure:Dataflow id="41_983" agencyID="IT1" version="1.0" isFinal="true">
   <common:Name xml:lang="it">Incidenti, morti e feriti - comuni</common:Name>
   <common:Name xml:lang="en">Road accidents, killed and injured - municipalities</common:Name>
   <structure:Structure>
@@ -565,13 +753,13 @@ curl -kL "https://esploradati.istat.it/SDMXWS/rest/datastructure/IT1/DCIS_INCIDM
 ```
 
 Nel file [XML di output](esempi/DCIS_INCIDMORFER_COM.xml) c'è il tag `structure:DimensionList` (vedi sotto), che contiene la lista delle dimensioni, ovvero lo schema dati del dataset.<br>
-In questo elenco le dimensioni con id `FREQ`, `ESITO`, `ITTER107`,`TIPO_DATO` e `SELECT_TIME`.
+In questo elenco le dimensioni con id `FREQ`, `REF_AREA`, `DATA_TYPE`, `RESULT` e la dimensione temporale `TIME_PERIOD`.
 
 ```xml
-<structure:DimensionList id="DimensionDescriptor" urn="urn:sdmx:org.sdmx.infomodel.datastructure.DimensionDescriptor=IT1:DCIS_INCIDMORFER_COM(1.0).DimensionDescriptor">
-  <structure:Dimension id="FREQ" urn="urn:sdmx:org.sdmx.infomodel.datastructure.Dimension=IT1:DCIS_INCIDMORFER_COM(1.0).FREQ" position="1">
+<structure:DimensionList id="DimensionDescriptor">
+  <structure:Dimension id="FREQ" position="1">
     <structure:ConceptIdentity>
-      <Ref id="FREQ" maintainableParentID="CROSS_DOMAIN" maintainableParentVersion="4.2" agencyID="IT1" package="conceptscheme" class="Concept" />
+      <Ref id="FREQ" maintainableParentID="CROSS_DOMAIN" maintainableParentVersion="1.0" agencyID="IT1" package="conceptscheme" class="Concept" />
     </structure:ConceptIdentity>
     <structure:LocalRepresentation>
       <structure:Enumeration>
@@ -579,29 +767,19 @@ In questo elenco le dimensioni con id `FREQ`, `ESITO`, `ITTER107`,`TIPO_DATO` e 
       </structure:Enumeration>
     </structure:LocalRepresentation>
   </structure:Dimension>
-  <structure:Dimension id="ESITO" urn="urn:sdmx:org.sdmx.infomodel.datastructure.Dimension=IT1:DCIS_INCIDMORFER_COM(1.0).ESITO" position="2">
+  <structure:Dimension id="REF_AREA" position="2">
     <structure:ConceptIdentity>
-      <Ref id="ESITO" maintainableParentID="VARIAB_ALL" maintainableParentVersion="18.3" agencyID="IT1" package="conceptscheme" class="Concept" />
+      <Ref id="REF_AREA" maintainableParentID="CROSS_DOMAIN" maintainableParentVersion="1.0" agencyID="IT1" package="conceptscheme" class="Concept" />
     </structure:ConceptIdentity>
     <structure:LocalRepresentation>
       <structure:Enumeration>
-        <Ref id="CL_ESITO" version="1.0" agencyID="IT1" package="codelist" class="Codelist" />
+        <Ref id="CL_ITTER107" version="1.0" agencyID="IT1" package="codelist" class="Codelist" />
       </structure:Enumeration>
     </structure:LocalRepresentation>
   </structure:Dimension>
-  <structure:Dimension id="ITTER107" urn="urn:sdmx:org.sdmx.infomodel.datastructure.Dimension=IT1:DCIS_INCIDMORFER_COM(1.0).ITTER107" position="3">
+  <structure:Dimension id="DATA_TYPE" position="3">
     <structure:ConceptIdentity>
-      <Ref id="ITTER107" maintainableParentID="VARIAB_ALL" maintainableParentVersion="18.3" agencyID="IT1" package="conceptscheme" class="Concept" />
-    </structure:ConceptIdentity>
-    <structure:LocalRepresentation>
-      <structure:Enumeration>
-        <Ref id="CL_ITTER107" version="4.6" agencyID="IT1" package="codelist" class="Codelist" />
-      </structure:Enumeration>
-    </structure:LocalRepresentation>
-  </structure:Dimension>
-  <structure:Dimension id="TIPO_DATO" urn="urn:sdmx:org.sdmx.infomodel.datastructure.Dimension=IT1:DCIS_INCIDMORFER_COM(1.0).TIPO_DATO" position="4">
-    <structure:ConceptIdentity>
-      <Ref id="TIPO_DATO" maintainableParentID="CROSS_DOMAIN" maintainableParentVersion="4.2" agencyID="IT1" package="conceptscheme" class="Concept" />
+      <Ref id="DATA_TYPE" maintainableParentID="TERRIT_DOMAIN" maintainableParentVersion="1.0" agencyID="IT1" package="conceptscheme" class="Concept" />
     </structure:ConceptIdentity>
     <structure:LocalRepresentation>
       <structure:Enumeration>
@@ -609,9 +787,19 @@ In questo elenco le dimensioni con id `FREQ`, `ESITO`, `ITTER107`,`TIPO_DATO` e 
       </structure:Enumeration>
     </structure:LocalRepresentation>
   </structure:Dimension>
-  <structure:TimeDimension id="TIME_PERIOD" urn="urn:sdmx:org.sdmx.infomodel.datastructure.TimeDimension=IT1:DCIS_INCIDMORFER_COM(1.0).TIME_PERIOD" position="5">
+  <structure:Dimension id="RESULT" position="4">
     <structure:ConceptIdentity>
-      <Ref id="SELECT_TIME" maintainableParentID="CROSS_DOMAIN" maintainableParentVersion="4.2" agencyID="IT1" package="conceptscheme" class="Concept" />
+      <Ref id="RESULT" maintainableParentID="TERRIT_DOMAIN" maintainableParentVersion="1.0" agencyID="IT1" package="conceptscheme" class="Concept" />
+    </structure:ConceptIdentity>
+    <structure:LocalRepresentation>
+      <structure:Enumeration>
+        <Ref id="CL_ESITO" version="1.0" agencyID="IT1" package="codelist" class="Codelist" />
+      </structure:Enumeration>
+    </structure:LocalRepresentation>
+  </structure:Dimension>
+  <structure:TimeDimension id="TIME_PERIOD" position="5">
+    <structure:ConceptIdentity>
+      <Ref id="TIME_PERIOD" maintainableParentID="CROSS_DOMAIN" maintainableParentVersion="1.0" agencyID="IT1" package="conceptscheme" class="Concept" />
     </structure:ConceptIdentity>
     <structure:LocalRepresentation>
       <structure:TextFormat textType="ObservationalTimePeriod" />
@@ -620,7 +808,7 @@ In questo elenco le dimensioni con id `FREQ`, `ESITO`, `ITTER107`,`TIPO_DATO` e 
 </structure:DimensionList>
 ```
 
-Ma qual è il **significato** di `FREQ`, `ESITO`, `ITTER107`,`TIPO_DATO` e `SELECT_TIME`?
+Ma qual è il **significato** di `FREQ`, `REF_AREA`, `DATA_TYPE` e `RESULT`?
 
 La risposta a questa domanda ce la dà la risorsa di metadati - il *package* - denominata `codelist`. Si può interrogare sempre per ID, ma bisogna conoscere l'ID dei vari campi, che è scritto nel file XML di sopra.<br>
 Ad esempio in corrispondenza del campo `FREQ` si legge `<Ref id="CL_FREQ" version="1.0" agencyID="IT1" package="codelist" class="Codelist" />`, ovvero che l'ID corrispondente in `codelist` è `CL_FREQ`. L'URL da lanciare per avere le informazioi su questo campo, sarà un altro URL per interrogare metadati e in particolare https://esploradati.istat.it/SDMXWS/rest/codelist/IT1/CL_FREQ.
@@ -681,13 +869,13 @@ Dal `datastructure` `DCIS_INCIDMORFER_COM` abbiamo 4 dimensioni in questo ordine
 1. `FREQ` (frequenza) - posizione 1
 2. `REF_AREA` (territorio/comune) - posizione 2
 3. `DATA_TYPE` (tipo dato) - posizione 3
-4. `RESULT` (risultato) - posizione 4
+4. `RESULT` (esito) - posizione 4
 
 **Caso 1 - Tutti i feriti a Palermo:**
 - FREQ: `A` (annuale)
 - REF_AREA: `082053` (Palermo)
-- DATA_TYPE: `KILLINJ` (incidenti)
-- RESULT: `F` (feriti)
+- DATA_TYPE: `KILLINJ` (morti e feriti)
+- RESULT: `F` (ferito; gli altri codici sono `M` morto e `9` totale)
 
 ```bash
 curl -kL -H "Accept: application/vnd.sdmx.data+csv;version=1.0.0" "https://esploradati.istat.it/SDMXWS/rest/data/41_983/A.082053.KILLINJ.F" >palermo_feriti.csv
@@ -732,7 +920,7 @@ Esempio completo con esplorazione:
 
 ```bash
 # 1. Vedi valori disponibili per territorio
-curl -kL "https://esploradati.istat.it/SDMXWS/rest/availableconstraint/41_983/REF_AREA"
+curl -kL "https://esploradati.istat.it/SDMXWS/rest/availableconstraint/41_983/all/all/REF_AREA"
 
 # 2. 🔥 Test con pochi record (FONDAMENTALE)
 curl -kL -H "Accept: application/vnd.sdmx.data+csv;version=1.0.0" \
@@ -966,7 +1154,7 @@ curl "..."
 
 ### Dati vuoti o nessun risultato
 
-**Sintomo**: La richiesta ha successo ma non restituisce dati.
+**Sintomo**: La richiesta non restituisce dati. Sui dati il servizio risponde `404` con il testo `NoRecordsFound`, per esempio quando nel filtro c'è un codice che esiste nella codelist ma non nel dataset (vedi [Come è fatto un dataset Istat](#come-è-fatto-un-dataset-istat)). Su `availableconstraint`, con un header `Accept` sbagliato, la risposta arriva ma è vuota (vedi sotto).
 
 **Causa**: I filtri applicati non corrispondono a dati esistenti, oppure è stato usato un header `Accept` errato.
 
@@ -987,6 +1175,7 @@ curl "..."
 2. **Testa senza filtri dimensionali**:
    ```bash
    # Prima verifica che il dataset contenga dati
+   # attenzione: lastNObservations vale per ogni serie, qui la risposta è di circa 6,7 MB
    curl -H "Accept: application/vnd.sdmx.data+csv;version=1.0.0" \
      "https://esploradati.istat.it/SDMXWS/rest/data/41_983?lastNObservations=5"
    ```

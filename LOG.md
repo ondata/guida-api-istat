@@ -1,5 +1,38 @@
 # Changelog
 
+## 2026-12-03
+
+### Nuova sezione "Come è fatto un dataset Istat"
+
+**README:**
+
+- Nuova sezione prima di "Accedere ai metadati": catena dataflow -> DSD -> dimensioni -> concept scheme/codelist -> constraint, esempio `41_983`
+- Ogni passaggio in doppio: chiamata `cURL` e comando opensdmx, con output reali del 2026-12-03
+- Schema in Mermaid
+
+**Layout:**
+
+- `_layouts/default.html`: script che disegna i blocchi ```` ```mermaid ```` con `mermaid@12.3.0` (jsDelivr), caricato solo se la pagina ne contiene
+
+**Test eseguiti (2026-12-03, 12:08-12:18 UTC):**
+
+- `dataflow/IT1/41_983`, `datastructure/IT1/DCIS_INCIDMORFER_COM`, `conceptscheme/IT1/TERRIT_DOMAIN/1.0`, `codelist/IT1/CL_TIPO_DATO22/1.0`, `availableconstraint/41_983/all/all/DATA_TYPE`, `data/41_983/A.082053..?lastNObservations=1` → 200
+- `data/41_983/A.082053.VEHICINV.?lastNObservations=1` → 404 `NoRecordsFound` (codice nella codelist ma non nel dataset)
+- Rendering Mermaid: sezione convertita con kramdown GFM + rouge e aperta in browser a 420 e 1280 px, diagramma disegnato, nessun errore in console, nessuno scorrimento orizzontale. Non ancora verificato sul sito pubblicato
+
+### Correzioni collegate (verificate dal vivo il 2026-12-03, 12:22-12:26 UTC)
+
+- Indice in testa al README: aggiunte le due voci della nuova sezione
+- Snippet XML del dataflow (2 occorrenze): tolto `urn=`, `isFinal="true"`, come nella risposta di oggi
+- "Schema dati": sostituita la DSD del 2020 (`ESITO`, `ITTER107`, `TIPO_DATO`, `SELECT_TIME`) con quella attuale (`FREQ`, `REF_AREA`, `DATA_TYPE`, `RESULT`, `TIME_PERIOD`); rimando alla nuova sezione
+- `esempi/DCIS_INCIDMORFER_COM.xml`, `esempi/availableconstraint.xml`, `esempi/CL_FREQ.xml`: sostituiti con le risposte di oggi (erano del maggio 2020)
+- Quick Start, Esempio 1: `data/41_983?lastNObservations=5` risponde 200 ma pesa 6,7 MB (`lastNObservations` vale per ogni serie); sostituito con `data/41_983/A.082053..?lastNObservations=1`, con nota
+- Quick Start, Esempio 2: URL spezzato da un a capo (`.../dataflow` + `/IT1`), ricomposto; numero dataset 5051 (erano circa 450)
+- Quick Start, Esempio 3: output aggiornato al 2025
+- "Costruire l'URL": `KILLINJ` è "morti e feriti" (non "incidenti"), `RESULT` è l'esito (`M` morto, `F` ferito, `9` totale, da `CL_ESITO`)
+- Esplorazione: `availableconstraint/41_983/REF_AREA` dà 500 ("Not enough key values in query, expecting 4 got 1"), corretto in `availableconstraint/41_983/all/all/REF_AREA` (200)
+- Troubleshooting "Dati vuoti": il sintomo è `404 NoRecordsFound`; nota sul peso della chiamata senza filtri
+
 ## 2026-01-08
 
 ### HVD/OpenAPI: aggiornamento riferimenti e esempi
