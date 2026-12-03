@@ -874,7 +874,38 @@ Le caratteristiche che la rendono adatta a un agente:
 
 Per una conversazione guidata c'è la skill **[`sdmx-explorer`](https://github.com/ondata/opensdmx/blob/main/skills/sdmx-explorer/SKILL.md)**, che porta l'agente in quattro fasi: trovare i dataset candidati, esplorarne la struttura, spiegarla all'utente e scaricare i dati solo dopo la sua scelta. Si installa con `npx skills add ondata/opensdmx --skill sdmx-explorer` ([istruzioni](https://github.com/ondata/opensdmx/blob/main/docs/skill/README.md)).
 
-**[ISTAT MCP Server](https://github.com/ondata/istat_mcp_server)** porta le API Istat dentro gli assistenti che supportano il protocollo MCP (*Model Context Protocol*), come Claude Desktop, Claude Code, Gemini CLI, VS Code e Codex CLI. Espone 8 strumenti; il flusso consigliato è `discover_dataflows` per trovare il dataset, `get_constraints` per i codici disponibili con le descrizioni, `get_data` per i dati. `get_territorial_codes` trova i codici dei territori per nome. Ogni risposta di `get_data` riporta anche l'URL della chiamata, per controllarla e ripeterla. Anche questo server rispetta il limite di Istat: secondo il suo README fa al massimo 4 chiamate al minuto e mette in coda le altre. L'installazione è descritta nel [README](https://github.com/ondata/istat_mcp_server#installation).
+**[ISTAT MCP Server](https://github.com/ondata/istat_mcp_server)** porta le API Istat dentro gli assistenti che supportano il protocollo MCP (*Model Context Protocol*), anche quelli che non eseguono comandi nel terminale. Il [README](https://github.com/ondata/istat_mcp_server#mcp-client-configuration) (c'è anche una [versione in italiano](https://github.com/ondata/istat_mcp_server/blob/main/README_IT.md)) ha le istruzioni per Claude Desktop, Claude Code, Gemini CLI, VS Code e Codex CLI. Si installa così (serve Python 3.11 o successivo):
+
+```bash
+git clone https://github.com/ondata/istat_mcp_server.git
+cd istat_mcp_server
+uv sync
+```
+
+Poi si registra il server nel client. In Claude Desktop, per esempio, si aggiunge questo blocco al file di configurazione, sostituendo `/path/to/istat_mcp_server` con la cartella in cui si è clonato il repository:
+
+```json
+{
+  "mcpServers": {
+    "istat": {
+      "command": "/path/to/istat_mcp_server/.venv/bin/python",
+      "args": ["-m", "istat_mcp_server"],
+      "cwd": "/path/to/istat_mcp_server"
+    }
+  }
+}
+```
+
+Le caratteristiche che lo rendono adatto a un agente:
+
+- espone 8 strumenti; il flusso consigliato è `discover_dataflows` per trovare il dataset, `get_constraints` per i codici disponibili e `get_data` per i dati;
+- `get_constraints` restituisce in una sola chiamata le dimensioni del dataset, i codici presenti nei dati e le loro descrizioni;
+- `get_territorial_codes` trova i codici dei territori per nome, livello (comune, provincia, regione) o capoluogo: per esempio `Bari` restituisce `072006`;
+- `get_data` restituisce i dati in tabella e, sotto, gli URL per ripetere la chiamata (CSV, XML e comando `curl`), così il numero si può controllare;
+- con `start_period` ed `end_period` restituisce esattamente gli anni chiesti, anche se Istat ne manda uno in più (vedi [Bug `endPeriod` (+1 anno)](#bug-endperiod-1-anno)). L'URL proposto per ripetere la chiamata però contiene `endPeriod` così com'è, e aperto a mano include anche l'anno in più;
+- rispetta il limite di Istat: secondo il README fa al massimo 4 chiamate al minuto e mette in coda le altre; tiene in cache su disco i metadati.
+
+Anche il server MCP ha una skill, **[`istat-mcp`](https://github.com/ondata/istat_mcp_server/tree/main/skills/istat-mcp)**, che guida il modello nel flusso corretto passo per passo. Il README ne consiglia l'installazione ([istruzioni](https://github.com/ondata/istat_mcp_server#skill-recommended)).
 
 ### Un prompt per cominciare
 
@@ -953,7 +984,7 @@ Queste regole valgono con qualsiasi strumento, e conviene scriverle nel prompt o
 2. **I codici dei filtri si prendono dal constraint del dataset, non dalla codelist.** Un codice della codelist che non compare nel dataset dà `404 NoRecordsFound` (vedi [Come è fatto un dataset Istat](#come-è-fatto-un-dataset-istat)).
 3. **Filtrare sempre, e provare prima con poco.** `lastNObservations` vale per ogni serie: senza filtri, anche `lastNObservations=5` scarica i dati di tutti i comuni.
 4. **Rispettare il limite di richieste di Istat.** opensdmx e il server MCP lo fanno da soli; con chiamate dirette va gestito a mano.
-5. **Controllare l'ultimo anno quando si usa `endPeriod`.** Istat restituisce un anno in più di quello chiesto (vedi [Specifiche OpenAPI ufficiali](#specifiche-openapi-ufficiali)).
+5. **Controllare l'ultimo anno quando si usa `endPeriod`.** Istat restituisce un anno in più di quello chiesto (vedi [Bug `endPeriod` (+1 anno)](#bug-endperiod-1-anno)). Il server MCP filtra il risultato e restituisce solo gli anni chiesti; opensdmx invece passa `endPeriod` così com'è, e con `--end-period 2020` restituisce anche il 2021 (prove del 3 dicembre 2026).
 6. **Controllare cosa si sta leggendo:** unità di misura, frequenza, territorio, e la differenza tra un dato mancante e uno zero.
 
 [`torna su`](#perché-questa-guida)

@@ -20,6 +20,12 @@
 - `data/41_983/A.082053.VEHICINV.?lastNObservations=1` → 404 `NoRecordsFound` (codice nella codelist ma non nel dataset)
 - Rendering Mermaid: sezione convertita con kramdown GFM + rouge e aperta in browser a 420 e 1280 px, diagramma disegnato, nessun errore in console, nessuno scorrimento orizzontale. Non ancora verificato sul sito pubblicato
 
+### Server MCP Istat alla pari di opensdmx
+
+- Paragrafo ampliato: installazione (`git clone` + `uv sync`), esempio di configurazione `mcpServers` (Claude Desktop), elenco delle caratteristiche, skill `istat-mcp`, link al README in italiano
+- Verificato (13:18 UTC): `get_data` con 2018-2020 restituisce esattamente 2018-2020, ma l'URL di riproduzione che propone, aperto a mano, include il 2021; opensdmx con `--end-period 2020` restituisce anche il 2021. Regola 5 aggiornata
+- Da segnalare a opensdmx: non compensa il bug `endPeriod` di Istat
+
 ### Accessibilità minima del sito
 
 - Audit con axe-core 4.10.2 (regole WCAG 2.0/2.1 A e AA) sulla pagina pubblicata: 2 violazioni, `frame-title` (iframe del webinar senza titolo) e `summary-name` (menu "…" del grafico Vega, solo icona)
