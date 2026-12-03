@@ -67,6 +67,7 @@ html {
   scroll-padding-top: calc(var(--header-h) + 16px);
   font-size: 16px;
   overflow-x: hidden; /* evita scroll orizzontale */
+  overflow-x: clip;   /* come hidden, ma non crea un contenitore di scorrimento: lascia funzionare position: sticky */
 }
 
 body {
@@ -75,6 +76,7 @@ body {
   line-height: 1.75;
   color: var(--text-body);
   overflow-x: hidden;
+  overflow-x: clip;
   background: var(--bg-page);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;

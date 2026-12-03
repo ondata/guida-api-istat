@@ -20,6 +20,12 @@
 - `data/41_983/A.082053.VEHICINV.?lastNObservations=1` → 404 `NoRecordsFound` (codice nella codelist ma non nel dataset)
 - Rendering Mermaid: sezione convertita con kramdown GFM + rouge e aperta in browser a 420 e 1280 px, diagramma disegnato, nessun errore in console, nessuno scorrimento orizzontale. Non ancora verificato sul sito pubblicato
 
+### Indice laterale fisso su desktop
+
+- `overflow-x: hidden` su `html` e `body` (commit 113f0b4, per evitare lo scorrimento orizzontale su mobile) rendeva il `body` un contenitore di scorrimento: l'indice laterale e l'intestazione, `position: sticky`, scorrevano via con la pagina
+- Aggiunto `overflow-x: clip` (taglia in orizzontale come `hidden`, ma non crea un contenitore di scorrimento); `hidden` resta come prima riga per i browser che non conoscono `clip`
+- Verifica in locale a 1665, 1100 e 420 px: dopo 3.000 e 20.000 px di scorrimento indice a 60 px dall'alto, intestazione a 0, nessuno scorrimento orizzontale
+
 ### Layout: spazio bianco a destra
 
 - Il layout era largo `sidebar + contenuto + 80px` con l'articolo allineato a sinistra: 56 px di bianco a sinistra del testo, 136 a destra. Tolti gli 80 px (fascia superiore, intestazione, layout) e articolo centrato (`margin-inline: auto`): 56/56 px a 1665, 1280 e 1100 px; 78/78 a 900 (prima 28/128); 16/16 a 420; nessuno scorrimento orizzontale
