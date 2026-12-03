@@ -20,6 +20,14 @@
 - `data/41_983/A.082053.VEHICINV.?lastNObservations=1` → 404 `NoRecordsFound` (codice nella codelist ma non nel dataset)
 - Rendering Mermaid: sezione convertita con kramdown GFM + rouge e aperta in browser a 420 e 1280 px, diagramma disegnato, nessun errore in console, nessuno scorrimento orizzontale. Non ancora verificato sul sito pubblicato
 
+### Grafico Vega-Lite e sezione SDMX 3.0 / HVD (verifiche 12:45-12:47 UTC)
+
+- Grafico in "Costruire l'URL": `vegaEmbed` partiva prima delle librerie caricate con `defer` (`ReferenceError`); ora parte su `DOMContentLoaded`. Provato su copia locale della pagina pubblicata: grafico disegnato, nessun errore in console. I dati del grafico (`esempi/filtro_esempio02.csv`) sono fermi al 2018
+- `/rest/v2` attivo: `v2/data/.../41_983/1.0/A.082053.KILLINJ.F` (200, SDMX-CSV 2.0), `lastNObservations`, `v2/structure/dataflow`, `v2/structure/codelist` (200, JSON 2.0.0). Tolto "non ancora implementato"; esempio dati v2 filtrato (era `/1.0/*`, tutto il dataset)
+- `v2/availability`: con Accept JSON risponde 200 ma `"data": {}`; con `application/vnd.sdmx.structure+xml;version=3.0.0` risponde 200 con i valori (9,8 s). Esempio aggiornato all'header XML
+- Bug `endPeriod` ancora presente: `startPeriod=2018&endPeriod=2020` restituisce anche il 2021, pure con `endPeriod=2020-12-31`
+- Nota sulle prestazioni aggiornata con i tempi misurati
+
 ### Mermaid sul sito pubblicato (verifica dopo il push, build 57dd247 alle 12:35 UTC)
 
 - Il pulsante "Copia" del sito sta dentro il `<pre>`: il suo testo finiva nel sorgente del diagramma e veniva disegnato come nodo. Ora lo script legge solo il `<code>`

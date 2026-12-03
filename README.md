@@ -199,12 +199,13 @@ Dal **gennaio 2026** ISTAT espone anche una specifica OpenAPI aggiornata su `esp
 
 ### Esempi HVD (SDMX 3.0 / OpenAPI)
 
-La specifica HVD descrive la sintassi SDMX 3.0 con path diversi dal legacy `/rest` (SDMX 2.1). Gli esempi sotto seguono **la specifica HVD** e usano l’endpoint `/rest/v2` (che potrebbe non essere attivo lato server).
+La specifica HVD descrive la sintassi SDMX 3.0 con path diversi dal legacy `/rest` (SDMX 2.1). Gli esempi sotto seguono **la specifica HVD** e usano l’endpoint `/rest/v2`, che è attivo: il 3 dicembre 2026 tutte le chiamate sotto hanno risposto `200`. Dati, dataset e codelist sono gli stessi dell'interfaccia `/rest`, cambia la sintassi delle chiamate. Per l'uso normale questa guida continua a usare `/rest`, che è quella supportata da quasi tutti i client.
 
 ```bash
-# DATA (SDMX 3.0)
+# DATA (SDMX 3.0), con la stessa chiave di filtro di /rest
+# il CSV è in formato SDMX-CSV 2.0, con le colonne STRUCTURE, STRUCTURE_ID e ACTION in testa
 curl -kL -H "Accept: application/vnd.sdmx.data+csv;version=2.0.0" \
-  "https://esploradati.istat.it/SDMXWS/rest/v2/data/dataflow/IT1/41_983/1.0/*"
+  "https://esploradati.istat.it/SDMXWS/rest/v2/data/dataflow/IT1/41_983/1.0/A.082053.KILLINJ.F?lastNObservations=2"
 
 # STRUCTURE (dataflow)
 curl -kL -H "Accept: application/vnd.sdmx.structure+json;version=2.0.0" \
@@ -214,8 +215,9 @@ curl -kL -H "Accept: application/vnd.sdmx.structure+json;version=2.0.0" \
 curl -kL -H "Accept: application/vnd.sdmx.structure+json;version=2.0.0" \
   "https://esploradati.istat.it/SDMXWS/rest/v2/structure/codelist/IT1/CL_FREQ/1.0"
 
-# AVAILABILITY (per componente)
-curl -kL \
+# AVAILABILITY (per componente), in XML
+# con Accept JSON (application/vnd.sdmx.structure+json;version=2.0.0) la risposta arriva ma con "data": {} vuoto
+curl -kL -H "Accept: application/vnd.sdmx.structure+xml;version=3.0.0" \
   "https://esploradati.istat.it/SDMXWS/rest/v2/availability/dataflow/IT1/41_983/1.0/*/REF_AREA"
 ```
 
@@ -231,17 +233,17 @@ Le specifiche OpenAPI documentano in dettaglio:
 
 **Nota implementazione**: l'endpoint ISTAT supporta selezione formato solo tramite header `Accept`, non tramite parametro `format` (diversamente da quanto specificato in OpenAPI).
 
-**⚠️ IMPORTANTE - Situazione endpoint (aggiornamento novembre 2025):**
+**⚠️ IMPORTANTE - Situazione endpoint (verifica del 3 dicembre 2026):**
 
-L'endpoint ufficiale `https://esploradati.istat.it/SDMXWS/rest` presenta alcuni problemi confermati da ISTAT Contact Centre e test verificati:
+L'endpoint ufficiale `https://esploradati.istat.it/SDMXWS/rest` presenta alcuni problemi, segnalati a novembre 2025 dall'ISTAT Contact Centre e verificati con test:
 
-1. **`/rest/v2/data`** documentato ma non ancora implementato
-2. **`/rest/data`** funzionante ma con **bug critico filtri temporali `endPeriod`**:
+1. **`/rest/v2/data`**: a novembre 2025 non era ancora implementato, il 3 dicembre 2026 risponde (vedi esempi sopra)
+2. **`/rest/data`** funzionante ma con **bug critico filtri temporali `endPeriod`** (ancora presente il 3 dicembre 2026: `startPeriod=2018&endPeriod=2020` restituisce 2018, 2019, 2020 e 2021, anche con `endPeriod=2020-12-31`):
    - ⚠️ **Il parametro `endPeriod` restituisce sempre un anno in più rispetto a quanto richiesto**
    - Esempio: `endPeriod=2020` restituisce dati fino al **2021** incluso
    - Esempio: `endPeriod=2015` restituisce dati fino al **2016** incluso
    - **Workaround**: per ottenere dati fino all'anno N, usare `endPeriod=N-1`
-3. **Performance**: più lento (2+ minuti) rispetto endpoint legacy
+3. **Performance**: a novembre 2025 le risposte potevano richiedere più di 2 minuti; il 3 dicembre 2026 le chiamate filtrate rispondono in 1-2 secondi, mentre quelle senza filtri sul dataset `41_983` richiedono decine di secondi (21 s e 6,7 MB per `data/41_983?lastNObservations=5`)
 
 **Raccomandazione attuale:**
 
@@ -902,8 +904,8 @@ curl -kL -H "Accept: application/vnd.sdmx.data+csv;version=1.0.0" "https://esplo
 <script>
   // carica definizione grafico
   const spec = "./esempi/ISTAT_01.json";
-  // renderizza grafico
-  vegaEmbed('#vis', spec,{theme: "fivethirtyeight"})
+  // renderizza grafico, dopo il caricamento delle librerie Vega (defer)
+  document.addEventListener('DOMContentLoaded', () => vegaEmbed('#vis', spec, {theme: "fivethirtyeight"}));
 
 </script>
 
