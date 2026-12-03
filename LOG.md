@@ -20,6 +20,11 @@
 - `data/41_983/A.082053.VEHICINV.?lastNObservations=1` → 404 `NoRecordsFound` (codice nella codelist ma non nel dataset)
 - Rendering Mermaid: sezione convertita con kramdown GFM + rouge e aperta in browser a 420 e 1280 px, diagramma disegnato, nessun errore in console, nessuno scorrimento orizzontale. Non ancora verificato sul sito pubblicato
 
+### Layout: spazio bianco a destra
+
+- Il layout era largo `sidebar + contenuto + 80px` con l'articolo allineato a sinistra: 56 px di bianco a sinistra del testo, 136 a destra. Tolti gli 80 px (fascia superiore, intestazione, layout) e articolo centrato (`margin-inline: auto`): 56/56 px a 1665, 1280 e 1100 px; 78/78 a 900 (prima 28/128); 16/16 a 420; nessuno scorrimento orizzontale
+- Link "qui" nel riquadro in alto sostituito da "creare una nuova issue su GitHub"
+
 ### Server MCP Istat alla pari di opensdmx
 
 - Paragrafo ampliato: installazione (`git clone` + `uv sync`), esempio di configurazione `mcpServers` (Claude Desktop), elenco delle caratteristiche, skill `istat-mcp`, link al README in italiano
